@@ -50,6 +50,7 @@ class SectionArtifact(BaseModel):
     midi_path: str | None = None
     beatbuddy_role: str
     requires_crash: bool = False
+    semantic_label: str | None = None
 
 
 class ExportManifest(BaseModel):
@@ -90,6 +91,7 @@ class OpenAIArrangementAdvice(BaseModel):
     arrangement_summary: str = ""
     operator_notes: list[str] = Field(default_factory=list)
     section_notes: dict[str, str] = Field(default_factory=dict)
+    semantic_map: dict[str, str] = Field(default_factory=dict)
 
 
 class SkillDefinition(BaseModel):

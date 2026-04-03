@@ -33,6 +33,26 @@ class BeatBuddyExportAssistantAgent:
         sections_payload = read_json(context.artifacts_dir / "sections_plan.json")
         sections = [SectionArtifact.model_validate(item) for item in sections_payload["sections"]]
 
+        # Pre-load advisor record for semantic labeling
+        advisor_record = load_artifact(context.project_root, job.id, "openai_advisor")
+        semantic_labels: dict[int, str] = {}
+        advice: OpenAIArrangementAdvice | None = None
+
+        if advisor_record and advisor_record.status == "success" and advisor_record.output_paths:
+            try:
+                advice = OpenAIArrangementAdvice.model_validate_json(
+                    Path(advisor_record.output_paths[0]).read_text(encoding="utf-8")
+                )
+                for range_str, label in advice.semantic_map.items():
+                    try:
+                        start, end = map(int, range_str.split("-"))
+                        for b in range(start, end + 1):
+                            semantic_labels[b] = label
+                    except Exception:
+                        continue
+            except Exception:
+                pass
+
         rendered_sections: list[SectionArtifact] = []
         context.logger.info("Starting BeatBuddy export assistant", extra={"stage": self.name})
         for section in sections:
@@ -51,6 +71,19 @@ class BeatBuddyExportAssistantAgent:
                 )
                 await asyncio.to_thread(inject_note_at_start, section_path, 49)  # 49 is Crash 1
 
+            # Apply semantic labeling if available
+            label = semantic_labels.get(section.start_bar)
+            if label:
+                context.logger.info(
+                    f"Applying semantic label '{label}' to {section.name}",
+                    extra={"stage": self.name},
+                )
+                section = section.model_copy(update={"semantic_label": label})
+                new_name = f"{section.name}_{label.lower().replace(' ', '_')}.mid"
+                new_path = section_path.parent / new_name
+                section_path.replace(new_path)
+                section_path = new_path
+
             rendered_sections.append(section.model_copy(update={"midi_path": str(section_path)}))
 
         # OPB Mode Support: Concatenate sections if job mode is set to OPB
@@ -58,7 +91,6 @@ class BeatBuddyExportAssistantAgent:
         if job.export_mode == "opb":
             context.logger.info("Generating One-Press (OPB) MIDI file", extra={"stage": self.name})
             opb_path = context.job_root / "song_opb.mid"
-            # Sequence: Intro -> Part A -> Part B -> Outro (simple sequence for MVP OPB)
             opb_sources = [
                 Path(s.midi_path)
                 for s in rendered_sections
@@ -68,11 +100,12 @@ class BeatBuddyExportAssistantAgent:
 
         midi = await asyncio.to_thread(MidiFile, str(source_midi))
         ingest_record = load_artifact(context.project_root, job.id, "audio_ingest")
-        advisor_record = load_artifact(context.project_root, job.id, "openai_advisor")
+        
         detected_bpm = None
         candidate_song_categories = list(sections_payload.get("recommended_categories", []))
         selected_song_category = candidate_song_categories[0] if candidate_song_categories else None
         category_source = "structure_segmenter" if selected_song_category else "default"
+        
         if job.preferred_song_category:
             preferred_category = canonicalize_song_category_name(
                 context.project_root,
@@ -83,6 +116,7 @@ class BeatBuddyExportAssistantAgent:
             if job.song_category_locked or selected_song_category is None:
                 selected_song_category = preferred_category
                 category_source = "job"
+        
         selected_drumset = canonicalize_drumset_name(
             context.project_root,
             job.drumset_preset,
@@ -91,6 +125,7 @@ class BeatBuddyExportAssistantAgent:
         drumset_source = "job"
         genre: str | None = None
         ai_recommendation: dict[str, object] = {}
+        
         if ingest_record:
             detected_bpm = ingest_record.metrics.get("detected_bpm")
             if not job.drumset_locked:
@@ -100,10 +135,8 @@ class BeatBuddyExportAssistantAgent:
                     fallback=selected_drumset,
                 )
                 drumset_source = "audio_ingest"
-        if advisor_record and advisor_record.status == "success" and advisor_record.output_paths:
-            advice = OpenAIArrangementAdvice.model_validate_json(
-                Path(advisor_record.output_paths[0]).read_text(encoding="utf-8")
-            )
+        
+        if advice:
             genre = advice.genre
             ai_recommendation = advice.model_dump()
             if (
@@ -201,8 +234,11 @@ class BeatBuddyExportAssistantAgent:
             ]
         )
         for section in manifest.ordered_sections:
+            display_name = section.name
+            if section.semantic_label:
+                display_name += f" ({section.semantic_label})"
             lines.append(
-                f"- `{section.name}` -> role `{section.beatbuddy_role}` -> `{section.midi_path}`"
+                f"- `{display_name}` -> role `{section.beatbuddy_role}` -> `{section.midi_path}`"
             )
         operator_notes = (
             manifest.ai_recommendation.get("operator_notes", [])

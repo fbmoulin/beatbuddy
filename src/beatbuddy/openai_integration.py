@@ -92,6 +92,7 @@ class OpenAIAdvisor:
             arrangement_summary=parsed.get("arrangement_summary", ""),
             operator_notes=list(parsed.get("operator_notes", [])),
             section_notes=dict(parsed.get("section_notes", {})),
+            semantic_map=dict(parsed.get("semantic_map", {})),
         )
         if parsed.get("recommended_drumset_preset") != advice.recommended_drumset_preset:
             warnings.append(
@@ -115,7 +116,9 @@ class OpenAIAdvisor:
                     "content": (
                         "You are a BeatBuddy drum arrangement advisor. "
                         "Return only valid JSON with keys: genre, recommended_drumset_preset, "
-                        "confidence, arrangement_summary, operator_notes, section_notes. "
+                        "confidence, arrangement_summary, operator_notes, section_notes, semantic_map. "
+                        "The semantic_map should map bar ranges (e.g., \"1-8\") to musical labels "
+                        "(e.g., \"Verse\", \"Chorus\", \"Bridge\") based on the provided density counts. "
                         "Use only the BeatBuddy drumsets listed in "
                         "beatbuddy_reference.allowed_drumsets. "
                         "Prefer beatbuddy_reference.candidate_drumsets when they fit "
