@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import hashlib
 import json
 from pathlib import Path
@@ -52,6 +53,9 @@ async def read_json_async(path: Path) -> dict[str, Any]:
 
 
 def job_root(project_root: Path, job_id: str) -> Path:
+    custom = os.environ.get("BEATBUDDY_WORK_DIR")
+    if custom:
+        return Path(custom) / job_id
     return project_root / "work" / "jobs" / job_id
 
 
