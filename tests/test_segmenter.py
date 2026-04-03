@@ -33,3 +33,15 @@ def test_segmenter_finds_split_for_longer_song() -> None:
 
     assert split_bar is not None
     assert warnings == []
+
+
+def test_segmenter_fill_threshold_is_style_aware() -> None:
+    agent = StructureSegmenterAgent()
+    fill_bar, transition_bar, warnings = agent._detect_fill_bars(
+        [4, 4, 4, 5],
+        fill_ratio_threshold=1.15,
+    )
+
+    assert fill_bar == 4
+    assert transition_bar == 4
+    assert warnings == []

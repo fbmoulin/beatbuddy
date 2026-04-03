@@ -19,6 +19,8 @@ def test_load_job_manifest_normalizes_output_dir(tmp_path: Path) -> None:
             output_dir="relative\\ignored",
             target_bpm=98.0,
             drumset_preset="Rock 1",
+            preferred_song_category="english",
+            song_category_locked=True,
         ),
     )
 
@@ -27,4 +29,6 @@ def test_load_job_manifest_normalizes_output_dir(tmp_path: Path) -> None:
 
     assert job.id == "manifest-job"
     assert Path(job.output_dir) == project_root / "work" / "jobs" / "manifest-job"
+    assert job.preferred_song_category == "English"
+    assert job.song_category_locked is True
     assert (project_root / "work" / "jobs" / "manifest-job" / "song_job.json").exists()

@@ -1,39 +1,106 @@
 from __future__ import annotations
+
+import asyncio
 from pathlib import Path
 
 from mido import MidiFile
 
 from beatbuddy.agents.base import StageContext
 from beatbuddy.midi import midi_duration_seconds, slice_midi_by_bars, tempo_from_midi
-from beatbuddy.models import ArtifactRecord, ExportManifest, SectionArtifact, SongJob, utc_now_iso
+from beatbuddy.models import (
+    ArtifactRecord,
+    ExportManifest,
+    OpenAIArrangementAdvice,
+    SectionArtifact,
+    SongJob,
+    utc_now_iso,
+)
+from beatbuddy.reference import canonicalize_drumset_name, canonicalize_song_category_name
 from beatbuddy.store import load_artifact, read_json, write_model
 
 
 class BeatBuddyExportAssistantAgent:
     name = "bb_export_assistant"
 
-    def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
+    async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
         source_midi = context.midi_dir / "drums_gm.mid"
         sections_payload = read_json(context.artifacts_dir / "sections_plan.json")
         sections = [SectionArtifact.model_validate(item) for item in sections_payload["sections"]]
 
         rendered_sections: list[SectionArtifact] = []
+        context.logger.info("Starting BeatBuddy export assistant", extra={"stage": self.name})
         for section in sections:
             section_path = context.sections_dir / f"{section.name}.mid"
-            slice_midi_by_bars(source_midi, section.start_bar, section.end_bar, section_path)
+            await asyncio.to_thread(
+                slice_midi_by_bars,
+                source_midi,
+                section.start_bar,
+                section.end_bar,
+                section_path,
+            )
             rendered_sections.append(section.model_copy(update={"midi_path": str(section_path)}))
 
-        midi = MidiFile(str(source_midi))
+        midi = await asyncio.to_thread(MidiFile, str(source_midi))
         ingest_record = load_artifact(context.project_root, job.id, "audio_ingest")
+        advisor_record = load_artifact(context.project_root, job.id, "openai_advisor")
         detected_bpm = None
-        detected_drumset = job.drumset_preset
+        candidate_song_categories = list(sections_payload.get("recommended_categories", []))
+        selected_song_category = candidate_song_categories[0] if candidate_song_categories else None
+        category_source = "structure_segmenter" if selected_song_category else "default"
+        if job.preferred_song_category:
+            preferred_category = canonicalize_song_category_name(
+                context.project_root,
+                job.preferred_song_category,
+            )
+            candidate_song_categories = [preferred_category, *candidate_song_categories]
+            candidate_song_categories = list(dict.fromkeys(candidate_song_categories))
+            if job.song_category_locked or selected_song_category is None:
+                selected_song_category = preferred_category
+                category_source = "job"
+        selected_drumset = canonicalize_drumset_name(
+            context.project_root,
+            job.drumset_preset,
+            fallback=job.drumset_preset,
+        )
+        drumset_source = "job"
+        genre: str | None = None
+        ai_recommendation: dict[str, object] = {}
         if ingest_record:
             detected_bpm = ingest_record.metrics.get("detected_bpm")
-            detected_drumset = ingest_record.metrics.get("detected_drumset", detected_drumset)
+            if not job.drumset_locked:
+                selected_drumset = canonicalize_drumset_name(
+                    context.project_root,
+                    ingest_record.metrics.get("detected_drumset"),
+                    fallback=selected_drumset,
+                )
+                drumset_source = "audio_ingest"
+        if advisor_record and advisor_record.status == "success" and advisor_record.output_paths:
+            advice = OpenAIArrangementAdvice.model_validate_json(
+                Path(advisor_record.output_paths[0]).read_text(encoding="utf-8")
+            )
+            genre = advice.genre
+            ai_recommendation = advice.model_dump()
+            if (
+                not job.drumset_locked
+                and advice.recommended_drumset_preset
+                and advice.confidence >= 0.5
+            ):
+                selected_drumset = canonicalize_drumset_name(
+                    context.project_root,
+                    advice.recommended_drumset_preset,
+                    fallback=selected_drumset,
+                )
+                drumset_source = "openai_advisor"
+        ordered_candidate_categories = candidate_song_categories
+        if selected_song_category and (
+            job.song_category_locked or selected_song_category not in ordered_candidate_categories
+        ):
+            ordered_candidate_categories = [selected_song_category, *candidate_song_categories]
+            ordered_candidate_categories = list(dict.fromkeys(ordered_candidate_categories))
         manifest = ExportManifest(
             song_name=Path(job.input_path).stem,
             bpm=round(job.target_bpm or detected_bpm or tempo_from_midi(midi), 3),
-            drumset_name=detected_drumset,
+            drumset_name=selected_drumset,
             ordered_sections=rendered_sections,
             expected_song_parts=[
                 "intro",
@@ -43,6 +110,14 @@ class BeatBuddyExportAssistantAgent:
                 "part_b_transition",
                 "outro",
             ],
+            genre=genre,
+            suggested_song_category=selected_song_category,
+            candidate_song_categories=ordered_candidate_categories,
+            ai_recommendation={
+                **ai_recommendation,
+                "selected_drumset_source": drumset_source,
+                "selected_song_category_source": category_source,
+            },
         )
 
         manifest_path = context.job_root / "export_manifest.json"
@@ -54,8 +129,15 @@ class BeatBuddyExportAssistantAgent:
             stage=self.name,
             status="success",
             input_paths=[str(source_midi)],
-            output_paths=[str(manifest_path), str(checklist_path), *[s.midi_path for s in rendered_sections if s.midi_path]],
-            metrics={"section_count": len(rendered_sections), "duration_seconds": midi_duration_seconds(source_midi)},
+            output_paths=[
+                str(manifest_path),
+                str(checklist_path),
+                *[s.midi_path for s in rendered_sections if s.midi_path],
+            ],
+            metrics={
+                "section_count": len(rendered_sections),
+                "duration_seconds": await asyncio.to_thread(midi_duration_seconds, source_midi),
+            },
             started_at=utc_now_iso(),
         )
 
@@ -66,21 +148,56 @@ class BeatBuddyExportAssistantAgent:
             f"- Song name: `{manifest.song_name}`",
             f"- BPM expected: `{manifest.bpm}`",
             f"- Drumset preset: `{manifest.drumset_name}`",
-            "",
-            "## Import order in BBMO",
         ]
+        if manifest.suggested_song_category:
+            lines.append(f"- Suggested BeatBuddy category: `{manifest.suggested_song_category}`")
+        if manifest.candidate_song_categories:
+            lines.append(
+                f"- Candidate categories: `{', '.join(manifest.candidate_song_categories)}`"
+            )
+        if manifest.ai_recommendation.get("selected_song_category_source"):
+            lines.append(
+                "- Category source: "
+                f"`{manifest.ai_recommendation['selected_song_category_source']}`"
+            )
+        if manifest.genre:
+            lines.append(f"- Genre hint: `{manifest.genre}`")
+        if manifest.ai_recommendation:
+            lines.append(f"- OpenAI model: `{manifest.ai_recommendation.get('model', 'unknown')}`")
+        lines.extend(
+            [
+                "",
+                "## Import order in BBMO",
+            ]
+        )
         for section in manifest.ordered_sections:
             lines.append(
                 f"- `{section.name}` -> role `{section.beatbuddy_role}` -> `{section.midi_path}`"
             )
+        operator_notes = (
+            manifest.ai_recommendation.get("operator_notes", [])
+            if manifest.ai_recommendation
+            else []
+        )
+        if operator_notes:
+            lines.extend(["", "## AI operator notes"])
+            for note in operator_notes:
+                lines.append(f"- {note}")
         lines.extend(
             [
                 "",
                 "## Visual validation",
                 "- Confirm project BPM matches the manifest.",
+                "- Confirm the song is imported into the suggested BeatBuddy category.",
                 "- Confirm all imported files stay on channel 10 and play the intended groove.",
-                "- Use `part_a_fill` as the regular fill and `part_b_transition` as the transition fill.",
-                "- If `part_b_main` sounds identical to `part_a_main`, treat it as an intentional fallback.",
+                (
+                    "- Use `part_a_fill` as the regular fill and "
+                    "`part_b_transition` as the transition fill."
+                ),
+                (
+                    "- If `part_b_main` sounds identical to `part_a_main`, "
+                    "treat it as an intentional fallback."
+                ),
             ]
         )
         return "\n".join(lines) + "\n"

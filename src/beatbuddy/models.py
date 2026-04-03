@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-
 
 StageStatus = Literal["pending", "running", "success", "failed", "skipped"]
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 class SongJob(BaseModel):
@@ -20,7 +19,12 @@ class SongJob(BaseModel):
     source_separator: Literal["demucs", "spleeter"] = "demucs"
     transcription_backend: Literal["omnizart"] = "omnizart"
     target_bpm: float | None = None
-    drumset_preset: str = "GM Standard"
+    drumset_preset: str = "Standard"
+    drumset_locked: bool = False
+    preferred_song_category: str | None = None
+    song_category_locked: bool = False
+    openai_enabled: bool = True
+    openai_model: str = "gpt-5-mini"
     created_at: str = Field(default_factory=utc_now_iso)
 
 
@@ -49,6 +53,10 @@ class ExportManifest(BaseModel):
     drumset_name: str
     ordered_sections: list[SectionArtifact]
     expected_song_parts: list[str]
+    genre: str | None = None
+    suggested_song_category: str | None = None
+    candidate_song_categories: list[str] = Field(default_factory=list)
+    ai_recommendation: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvaluationReport(BaseModel):
@@ -59,6 +67,24 @@ class EvaluationReport(BaseModel):
     structural_warnings: list[str] = Field(default_factory=list)
     export_readiness: bool = False
     generated_files: list[str] = Field(default_factory=list)
+    ai_summary: dict[str, Any] = Field(default_factory=dict)
+    detected_style: str | None = None
+    segmenter_profile: dict[str, Any] = Field(default_factory=dict)
+    recommended_categories: list[str] = Field(default_factory=list)
+    recommended_drumsets: list[str] = Field(default_factory=list)
+    selected_drumset: str | None = None
+    suggested_song_category: str | None = None
+    song_category_source: str | None = None
+
+
+class OpenAIArrangementAdvice(BaseModel):
+    model: str
+    genre: str | None = None
+    recommended_drumset_preset: str | None = None
+    confidence: float = 0.0
+    arrangement_summary: str = ""
+    operator_notes: list[str] = Field(default_factory=list)
+    section_notes: dict[str, str] = Field(default_factory=dict)
 
 
 class SkillDefinition(BaseModel):

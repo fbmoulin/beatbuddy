@@ -18,8 +18,12 @@ dependencies = [
 analysis = [
   "librosa>=0.11.0",
 ]
+openai = [
+  "openai>=1.0.0",
+]
 dev = [
   "pytest>=8.3.5",
+  "ruff>=0.11.5",
 ]
 
 [project.scripts]
@@ -34,3 +38,15 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--basetemp=./.pytest_tmp"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

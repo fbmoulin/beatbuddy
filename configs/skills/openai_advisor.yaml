@@ -1,0 +1,14 @@
+name: openai_advisor
+responsibility: Use the OpenAI API to enrich metadata, suggest genre, recommend a BeatBuddy drumset and add operator notes.
+inputs:
+  - artifacts/source_analysis.json
+  - artifacts/sections_plan.json
+outputs:
+  - artifacts/openai_arrangement.json
+recoverable_errors:
+  - OPENAI_API_KEY missing
+  - openai package missing
+  - API response not parseable as JSON
+success_criteria:
+  - pipeline keeps running if the API is unavailable
+  - advice is persisted when the API succeeds

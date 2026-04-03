@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "generated_from_drive_on": "2026-04-03",
+  "notes": [
+    "Reference extracted from Google Drive folder snapshots accessible to the connected user.",
+    "This file is intended as a stable parameter source for drumset mapping, dataset curation, and future heuristics.",
+    "Binary BeatBuddy formats such as .bbp, .bbs, .drm, and PARAMS payloads were not decoded here; names and taxonomies come from folder structure and config.csv indexes."
+  ],
+  "sources": {
+    "worship_snapshot_folder": {
+      "title": "Worship Songs and Kit SD Card Ready Updated Firmware 4.3",
+      "url": "https://drive.google.com/drive/folders/1n_XA-BEdjcR7c4cCmIxGgyFHkxuciyc0"
+    },
+    "worship_snapshot_project": {
+      "title": "SD Card Ready.bbp",
+      "url": "https://drive.google.com/file/d/1DHnDtHL7HY-NvTUtCXz5nnNfJLKigE2n/view?usp=drivesdk"
+    },
+    "worship_snapshot_instructions": {
+      "title": "SD Card Instrucitons.pdf",
+      "url": "https://drive.google.com/file/d/1bCWvkuwrLOMsbve70K35jyOPS3PVFpRL/view?usp=drivesdk"
+    },
+    "default_content_project": {
+      "title": "BeatBuddy Default Content 2.1 - Project",
+      "url": "https://drive.google.com/drive/folders/18-F9PjJqwScDl1Y4I78MiPdOsTqyK4Yp"
+    }
+  },
+  "sd_card_snapshot": {
+    "expected_root_entries": [
+      "SONGS",
+      "DRUMSETS",
+      "PLAYLISTS",
+      "PARAMS",
+      "data",
+      "EFFECTS",
+      "hash.bcf",
+      "SD Card Ready.bbp"
+    ],
+    "installation_note": "Copy the snapshot contents to the root of a clean BeatBuddy SD card."
+  },
+  "song_categories": {
+    "worship_snapshot": [
+      {
+        "hash": "E33E3B9C",
+        "name": "English"
+      },
+      {
+        "hash": "7B7724C4",
+        "name": "Afrikaans"
+      },
+      {
+        "hash": "F9DE8035",
+        "name": "Christmas"
+      },
+      {
+        "hash": "842627EA",
+        "name": "Medleys"
+      },
+      {
+        "hash": "203A18C4",
+        "name": "Ballad-mini"
+      },
+      {
+        "hash": "C8C2CEBB",
+        "name": "Brushes Beats"
+      },
+      {
+        "hash": "2068D2AA",
+        "name": "Hand Percussion BB Mini"
+      },
+      {
+        "hash": "61896A5F",
+        "name": "Metronome"
+      }
+    ],
+    "default_content_2_1": [
+      "Ballad-mini",
+      "Blues",
+      "Brazilian",
+      "Brushes Beats",
+      "Country",
+      "Drum & Bass",
+      "Funk",
+      "Hand Percussion BB Mini",
+      "Hip Hop",
+      "Jazz",
+      "Latin",
+      "Marching",
+      "Metal",
+      "Odd Time",
+      "Oldies",
+      "Pop",
+      "Punk",
+      "R&B",
+      "Rock",
+      "Reggae",
+      "Techno",
+      "Voice-Beatbox",
+      "World",
+      "Metronome",
+      "David's Beats",
+      "Test Beats"
+    ]
+  },
+  "drumsets": [
+    {
+      "filename": "E981B5D1.DRM",
+      "name": "Standard"
+    },
+    {
+      "filename": "f9f8cf0d.drm",
+      "name": "Standard Pro"
+    },
+    {
+      "filename": "977B149C.DRM",
+      "name": "Rock"
+    },
+    {
+      "filename": "B7BE4F9D.DRM",
+      "name": "Worship Kit"
+    },
+    {
+      "filename": "D7E852D5.DRM",
+      "name": "Brushes"
+    },
+    {
+      "filename": "F9F8CF0C.DRM",
+      "name": "Jazz"
+    },
+    {
+      "filename": "95768E0E.DRM",
+      "name": "Latin"
+    },
+    {
+      "filename": "01A3DBCD.DRM",
+      "name": "Metal"
+    },
+    {
+      "filename": "8B3F28C7.DRM",
+      "name": "Percussion"
+    },
+    {
+      "filename": "D98AD26B.DRM",
+      "name": "Dance"
+    },
+    {
+      "filename": "1EC5849B.DRM",
+      "name": "Ethereal"
+    },
+    {
+      "filename": "263A773F.DRM",
+      "name": "Voice"
+    }
+  ],
+  "recommended_presets_by_style": {
+    "worship": [
+      "Worship Kit",
+      "Rock",
+      "Standard"
+    ],
+    "pop_rock": [
+      "Rock",
+      "Standard",
+      "Standard Pro"
+    ],
+    "ballad": [
+      "Brushes",
+      "Standard"
+    ],
+    "percussive_acoustic": [
+      "Percussion",
+      "Worship Kit"
+    ],
+    "metal": [
+      "Metal",
+      "Rock"
+    ],
+    "jazz": [
+      "Jazz",
+      "Brushes"
+    ],
+    "latin": [
+      "Latin",
+      "Percussion"
+    ]
+  },
+  "seed_dataset": {
+    "priority_songs": [
+      "Overcome",
+      "Build My Life",
+      "House of the Lord",
+      "Battle Belongs",
+      "Christ Be Magnified",
+      "Great Things",
+      "The Blessing",
+      "Way Maker Passion BBW",
+      "Revelation Song BBW",
+      "Good Good Father"
+    ],
+    "english_category_examples": [
+      "This is amazing Grace CG",
+      "Too Good to not believe",
+      "Yes I Will",
+      "Graves into Gardens",
+      "Champion",
+      "Run to the Father",
+      "O come to the altar",
+      "Holy Spirit",
+      "Amazing Grace (My Chains)",
+      "How Great is our God"
+    ]
+  },
+  "format_inference": {
+    "bbs": "Likely BeatBuddy song arrangement payload, inferred from SONGS category folders and config.csv indexes.",
+    "drm": "Likely BeatBuddy drumset payload, inferred from DRUMSETS folder and config.csv indexes.",
+    "bbp": "BeatBuddy project file exposed by BB Manager snapshots; contents not decoded by the Drive connector in this session."
+  }
+}

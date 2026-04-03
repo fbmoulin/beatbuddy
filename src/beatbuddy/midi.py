@@ -7,7 +7,6 @@ from statistics import mean
 import mido
 from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo, tick2second
 
-
 GM_MINIMAL_MAP: dict[str, set[int]] = {
     "kick": {35, 36},
     "snare": {37, 38, 39, 40},
@@ -77,7 +76,9 @@ def quantize_midi_file(
         copied = msg.copy(channel=percussion_channel, time=0)
         if copied.type == "note_on" and copied.velocity > 0:
             velocities_before.append(copied.velocity)
-            copied.velocity = min(127, max(1, int(copied.velocity * velocity_gain + velocity_offset)))
+            copied.velocity = min(
+                127, max(1, int(copied.velocity * velocity_gain + velocity_offset))
+            )
             velocities_after.append(copied.velocity)
         quantized_events.append((quantized, copied))
 

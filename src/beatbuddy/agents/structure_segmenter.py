@@ -1,25 +1,36 @@
 from __future__ import annotations
 
-from pathlib import Path
+import asyncio
 
 from mido import MidiFile
 
 from beatbuddy.agents.base import StageContext
 from beatbuddy.midi import bar_note_counts, total_bars
 from beatbuddy.models import ArtifactRecord, SectionArtifact, SongJob, utc_now_iso
-from beatbuddy.store import write_json
+from beatbuddy.reference import segmenter_profile_for_style
+from beatbuddy.store import read_json, write_json
 
 
 class StructureSegmenterAgent:
     name = "structure_segmenter"
 
-    def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
+    async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
         midi_path = context.midi_dir / "drums_gm.mid"
-        mid = MidiFile(str(midi_path))
-        bars = total_bars(mid)
-        counts = bar_note_counts(mid)
-        split_bar, warnings = self._find_split_bar(counts)
-        fill_bar, transition_bar, density_warnings = self._detect_fill_bars(counts)
+        context.logger.info("Starting structure segmentation", extra={"stage": self.name})
+        mid = await asyncio.to_thread(MidiFile, str(midi_path))
+        bars = await asyncio.to_thread(total_bars, mid)
+        counts = await asyncio.to_thread(bar_note_counts, mid)
+        source_analysis = read_json(context.artifacts_dir / "source_analysis.json")
+        detected_style = source_analysis.get("detected_style")
+        profile = segmenter_profile_for_style(detected_style)
+        split_bar, warnings = self._find_split_bar(
+            counts,
+            min_split_bars=int(profile["min_split_bars"]),
+        )
+        fill_bar, transition_bar, density_warnings = self._detect_fill_bars(
+            counts,
+            fill_ratio_threshold=float(profile["fill_ratio_threshold"]),
+        )
         warnings.extend(density_warnings)
         plan = self._build_plan(bars, split_bar, fill_bar, transition_bar)
 
@@ -29,6 +40,9 @@ class StructureSegmenterAgent:
             {
                 "total_bars": bars,
                 "bar_note_counts": counts,
+                "detected_style": detected_style,
+                "segmenter_profile": profile,
+                "recommended_categories": profile["category_candidates"],
                 "warnings": warnings,
                 "sections": [section.model_dump() for section in plan],
             },
@@ -43,14 +57,20 @@ class StructureSegmenterAgent:
                 "split_bar": split_bar or 0,
                 "fill_bar": fill_bar,
                 "transition_bar": transition_bar,
+                "detected_style": detected_style,
+                "segmenter_profile": profile["profile_name"],
             },
             warnings=warnings,
             started_at=utc_now_iso(),
         )
 
-    def _find_split_bar(self, counts: list[int]) -> tuple[int | None, list[str]]:
+    def _find_split_bar(
+        self,
+        counts: list[int],
+        min_split_bars: int = 8,
+    ) -> tuple[int | None, list[str]]:
         warnings: list[str] = []
-        if len(counts) < 8:
+        if len(counts) < min_split_bars:
             warnings.append("Not enough bars for confident part B detection; duplicating part A.")
             return None, warnings
 
@@ -69,13 +89,16 @@ class StructureSegmenterAgent:
             return None, warnings
         return best_bar, warnings
 
-    def _detect_fill_bars(self, counts: list[int]) -> tuple[int, int, list[str]]:
+    def _detect_fill_bars(
+        self,
+        counts: list[int],
+        fill_ratio_threshold: float = 1.3,
+    ) -> tuple[int, int, list[str]]:
         warnings: list[str] = []
         if not counts:
             return 1, 1, ["No rhythmic density information was available."]
 
-        intro_adjusted = counts[1:] if len(counts) > 1 else counts
-        if len(intro_adjusted) < 4:
+        if len(counts) < 4:
             fallback = max(1, len(counts) - 1)
             warnings.append("Not enough bars for fill detection; using fallback last core bar.")
             return fallback, fallback, warnings
@@ -91,8 +114,10 @@ class StructureSegmenterAgent:
                 best_ratio = ratio
                 best_fill_bar = idx + 1
 
-        if best_ratio < 1.3:
-            warnings.append("No bar exceeded the fill density threshold; using fallback fill placement.")
+        if best_ratio < fill_ratio_threshold:
+            warnings.append(
+                "No bar exceeded the fill density threshold; using fallback fill placement."
+            )
             fallback = max(2, len(counts) - 1)
             return fallback, fallback, warnings
         return best_fill_bar, max(best_fill_bar, len(counts) - 1), warnings

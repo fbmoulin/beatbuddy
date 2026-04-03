@@ -1,5 +1,5 @@
 name: bb_export_assistant
-responsibility: Render per-section MIDIs and produce the BeatBuddy operator manifest.
+responsibility: Render per-section MIDIs and produce the BeatBuddy operator manifest with drumset and category guidance.
 inputs:
   - midi/drums_gm.mid
   - artifacts/sections_plan.json
@@ -12,3 +12,4 @@ recoverable_errors:
 success_criteria:
   - all expected section files exist
   - export manifest exists
+  - selected BeatBuddy category is recorded in the manifest or checklist

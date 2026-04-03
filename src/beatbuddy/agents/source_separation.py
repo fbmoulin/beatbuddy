@@ -10,7 +10,7 @@ from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
 class SourceSeparationAgent:
     name = "source_separation"
 
-    def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
+    async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
         input_wav = context.job_root / "input.wav"
         if job.source_separator == "spleeter":
             command = [
@@ -34,7 +34,10 @@ class SourceSeparationAgent:
                 str(input_wav),
             ]
 
-        context.runner.run(command, cwd=context.job_root)
+        context.logger.info("Starting source separation", extra={"stage": self.name})
+        await context.runner.run(
+            command, cwd=context.job_root, logger=context.logger, stage=self.name
+        )
         drums_path = self._find_drums_stem(context.stems_dir)
         if drums_path is None:
             raise StageExecutionError("Source separation completed but drums.wav was not found.")

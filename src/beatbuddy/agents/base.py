@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from logging import Logger
 from pathlib import Path
 from typing import Protocol
 
@@ -15,6 +16,7 @@ class StageContext:
     job_root: Path
     runner: Runner
     skills: dict[str, SkillDefinition]
+    logger: Logger
 
     @property
     def artifacts_dir(self) -> Path:
@@ -39,4 +41,4 @@ class StageContext:
 class StageAgent(Protocol):
     name: str
 
-    def run(self, job: SongJob, context: StageContext) -> ArtifactRecord: ...
+    async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord: ...
