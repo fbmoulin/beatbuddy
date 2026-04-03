@@ -1,23 +1,15 @@
 # AGENTS (BeatBuddy Pipeline V3)
 
-## Detalhamento e Segurança
+## Detalhamento e Orquestração Web
 
-Todos os agentes operam sob supervisão do `Orchestrator`, que realiza **Validação de Artefatos** ao final de cada estágio.
+Os agentes agora podem ser monitorados em tempo real via interface Web.
 
-### `source_separation`
-- **Extração de Onsets:** Agora sincronizada com o stem isolado.
-- **Hardware:** Suporte automático a CUDA/MPS.
+### Integração com API
+O `Orchestrator` é envolto pela FastAPI, que traduz o progresso dos agentes em estados visíveis na dashboard:
+- **`pending`**: Cinza / Baixa opacidade.
+- **`running`**: Amber pulsante + logs ativos.
+- **`success`**: Neon Blue + metadados disponíveis.
+- **`failed`**: Red + erro detalhado.
 
-### `drum_transcription`
-- **Singleton:** Utiliza o `MT3ModelManager` para eficiência de memória.
-- **Backend:** MT3-Infer (PyTorch) como padrão.
-
-### `midi_quantizer`
-- **Humanização Adaptativa:** Alinhamento via busca binária otimizada.
-
-### `openai_advisor`
-- **Retry Policy:** Protegido contra timeouts e sobrecarga da API.
-- **Smart Remap:** Sugestões baseadas na distribuição real de notas.
-
-### `evaluator`
-- **AI Critique:** Agora inclui uma análise qualitativa musical no relatório final.
+### Segurança de Dados
+O módulo `validation.py` garante que os arquivos gerados pelos agentes e servidos pela API (`/artifacts`) são íntegros e prontos para uso no BeatBuddy Manager.

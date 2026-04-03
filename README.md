@@ -1,34 +1,38 @@
 # BeatBuddy Pipeline V3 (SOTA 2026)
 
-O BeatBuddy Pipeline V3 é o estado da arte na transformação de áudio em assets de bateria para o ecossistema BeatBuddy. Esta versão integra inteligência artificial generativa em todas as camadas e uma infraestrutura de missão crítica para garantir fidelidade musical e confiabilidade total.
+O BeatBuddy Pipeline V3 é o estado da arte na transformação de áudio em assets de bateria para o ecossistema BeatBuddy. Esta versão integra inteligência artificial generativa em todas as camadas e uma interface web moderna para controle de missão.
 
 Documentação complementar:
 
-- [AGENTS.md](./AGENTS.md): Arquitetura dos agentes inteligentes, lógica de onsets e validação.
-- [CLAUDE.md](./CLAUDE.md): Guia de desenvolvimento e arquitetura técnica.
-- [conductor/beatbuddy-frontend-plan.md](./conductor/beatbuddy-frontend-plan.md): Plano para a interface High-Tech.
+- [AGENTS.md](./AGENTS.md): Arquitetura dos agentes inteligentes e validação.
+- [CLAUDE.md](./CLAUDE.md): Guia de desenvolvimento, API e UI.
+- [conductor/beatbuddy-frontend-plan.md](./conductor/beatbuddy-frontend-plan.md): Plano de design da interface.
 
-## Inovações e Confiabilidade
+## Inovações e Frontend
 
-- **Inteligência Semântica Musical:** Identificação automática de seções (Verse, Chorus, Bridge) via OpenAI.
-- **Humanização Adaptativa:** Extração de micro-timing real a partir do áudio original.
-- **Robustez de API:** Política de Retry com exponential backoff para todas as integrações de IA.
-- **Validação de Artefatos:** Sanity checks automáticos para MIDI e JSON logo após a geração.
-- **Performance SOTA:** Busca binária para alinhamento ($O(\log N)$) e Model Singleton para economia de memória.
-
-## Próximos Passos: High-Tech UI
-
-Estamos expandindo o pipeline CLI para uma interface web moderna (Next.js 15 + FastAPI) com estética "Cyber-Tactical", oferecendo visualização de ondas em tempo real e mapas de pipeline interativos.
+- **High-Tech Web UI:** Interface Next.js 15 com estética "Cyber-Tactical", glassmorphism e monitoramento de pipeline em tempo real.
+- **FastAPI Backend Bridge:** Servidor de alta performance com WebSockets para streaming de logs e endpoints REST para gerenciamento de jobs.
+- **Inteligência Semântica & Humanização:** Identificação de seções via IA e extração de groove original (V3 Core).
+- **Missão Crítica:** Políticas de Retry e Sanity Checks automatizados.
 
 ## Instalação e Uso
 
+### Backend & CLI
 ```bash
 python -m pip install -e ".[dev]"
-pip install mt3-infer librosa torch tenacity
-beatbuddy run "audio.mp3" --opb --humanize
+# Iniciar API
+python -m beatbuddy.api.main
+```
+
+### Frontend (UI)
+```bash
+cd src/beatbuddy/ui
+npm install
+npm run dev
 ```
 
 ## Qualidade
 
 - **Linting:** 100% aprovado pelo `ruff`.
-- **Testes:** Suite completa de integração e testes unitários de onsets.
+- **Backend:** FastAPI + Pydantic v2.
+- **Frontend:** TypeScript + Tailwind + Zustand.

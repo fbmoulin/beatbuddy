@@ -3,27 +3,31 @@
 ## Comandos
 
 ```bash
-# Qualidade e Testes
+# Backend / API
+python -m beatbuddy.api.main
+
+# Frontend / UI
+cd src/beatbuddy/ui && npm run dev
+
+# Testes
 python -m pytest -q
 python -m ruff check . --fix
-python -m ruff format .
-
-# Execução
-beatbuddy run "audio.wav" --opb --humanize
 ```
 
-## Arquitetura e Reliability
+## Arquitetura Full-Stack
 
-### Camadas de Segurança
-- **`tenacity`**: Decoradores de retry em `OpenAIAdvisor` para tolerância a falhas de rede.
-- **`Validation Engine`**: Módulo `validation.py` integrado ao orquestrador para checagem de corrupção de arquivos.
-- **`MT3ModelManager`**: Singleton em `drum_transcription.py` para evitar memory leaks e redundância de carga.
+### Camadas
+1.  **Frontend (Next.js 15)**: UI "Cyber-Tactical" usando Zustand para estado e Framer Motion para animações.
+2.  **API Bridge (FastAPI)**: Ponte assíncrona entre a Web e o Orquestrador.
+3.  **Core (Orchestrator)**: Engine V3 com agentes inteligentes e validação de artefatos.
 
-### Frontend Bridge (Futuro)
-- **`FastAPI`**: Exposição do orquestrador via endpoints REST e WebSockets para logs em tempo real.
+### API Endpoints
+- `POST /jobs`: Inicia novo processamento (Upload WAV/MP3).
+- `GET /jobs/{id}`: Status e progresso por estágio.
+- `WS /jobs/{id}/logs`: Stream de logs em tempo real.
 
 ## Convenções
 
-- **Onsets**: Sempre sincronizar com o stem isolado em `source_separation`.
-- **Pesos**: Usar o Singleton manager para modelos pesados de MIR.
-- **Errors**: Seguir o padrão `raise ... from err`.
+- **Frontend**: Seguir o padrão de componentes funcionais e hooks do React 19.
+- **API**: Sempre validar inputs via Pydantic e tratar exceções com códigos HTTP apropriados.
+- **Sync**: Manter modelos do `models.py` sincronizados com as definições de TypeScript no UI.
