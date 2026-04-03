@@ -5,7 +5,7 @@ import asyncio
 from beatbuddy.agents.base import StageContext
 from beatbuddy.midi import quantize_midi_file
 from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
-from beatbuddy.store import write_json
+from beatbuddy.store import load_artifact, write_json
 
 
 class MidiQuantizerAgent:
@@ -15,6 +15,10 @@ class MidiQuantizerAgent:
         input_midi = context.midi_dir / "drums_raw.mid"
         output_midi = context.midi_dir / "drums_type0_q.mid"
         context.logger.info("Starting MIDI quantization", extra={"stage": self.name})
+        # Load onsets for adaptive humanization
+        ingest_record = load_artifact(context.project_root, job.id, "source_separation")
+        audio_onsets = ingest_record.metrics.get("onsets", []) if ingest_record else []
+
         metrics = await asyncio.to_thread(
             quantize_midi_file,
             input_midi,
@@ -22,6 +26,7 @@ class MidiQuantizerAgent:
             job.target_bpm,
             humanize=job.humanize,
             humanize_strength=job.humanize_strength,
+            adaptive_onsets=audio_onsets,
         )
         stats_path = context.artifacts_dir / "quantization_stats.json"
         write_json(stats_path, metrics)

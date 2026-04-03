@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import random
+from bisect import bisect_left
 from pathlib import Path
 from statistics import mean
 
@@ -59,6 +60,19 @@ def _collect_note_events(mid: MidiFile) -> list[tuple[int, Message]]:
     return sorted(events, key=lambda item: (item[0], 0 if item[1].type == "note_off" else 1))
 
 
+def _find_closest_onset(target: float, onsets: list[float]) -> float:
+    pos = bisect_left(onsets, target)
+    if pos == 0:
+        return onsets[0]
+    if pos == len(onsets):
+        return onsets[-1]
+    before = onsets[pos - 1]
+    after = onsets[pos]
+    if after - target < target - before:
+        return after
+    return before
+
+
 def quantize_midi_file(
     input_path: Path,
     output_path: Path,
@@ -69,6 +83,7 @@ def quantize_midi_file(
     velocity_offset: int = 4,
     humanize: bool = False,
     humanize_strength: float = 0.5,
+    adaptive_onsets: list[float] | None = None,
 ) -> dict[str, float | int]:
     mid = MidiFile(str(input_path))
     tempo_bpm = bpm or tempo_from_midi(mid)
@@ -89,11 +104,28 @@ def quantize_midi_file(
     for absolute, msg in events:
         quantized = int(round(absolute / grid) * grid)
 
+        # Humanize Timing: apply jitter or adaptive swing
         if humanize:
-            max_jitter = int(grid * 0.15 * humanize_strength)
-            if max_jitter > 0:
-                quantized += random.randint(-max_jitter, max_jitter)
-                quantized = max(0, quantized)
+            jitter = 0
+            if adaptive_onsets:
+                # 1. Convert current absolute tick to seconds
+                current_sec = tick2second(absolute, mid.ticks_per_beat, bpm2tempo(tempo_bpm))
+                # 2. Find closest onset in audio (Binary Search O(log N))
+                closest_onset = _find_closest_onset(current_sec, adaptive_onsets)
+                diff_sec = closest_onset - current_sec
+                # 3. Convert difference back to ticks
+                jitter = int((diff_sec * mid.ticks_per_beat * tempo_bpm) / 60.0)
+                # Cap jitter to not exceed half a grid
+                max_allowed = int(grid * 0.4)
+                jitter = max(-max_allowed, min(max_allowed, jitter))
+            else:
+                # Fallback to random jitter if no onsets available
+                max_jitter = int(grid * 0.15 * humanize_strength)
+                if max_jitter > 0:
+                    jitter = random.randint(-max_jitter, max_jitter)
+
+            quantized = int(quantized + (jitter * humanize_strength))
+            quantized = max(0, quantized)
 
         moved_ticks.append(abs(quantized - absolute))
         copied = msg.copy(channel=percussion_channel, time=0)
@@ -129,6 +161,7 @@ def quantize_midi_file(
         "avg_velocity_before": round(mean(velocities_before), 3) if velocities_before else 0.0,
         "avg_velocity_after": round(mean(velocities_after), 3) if velocities_after else 0.0,
         "humanized": humanize,
+        "adaptive_humanization": bool(adaptive_onsets),
     }
 
 

@@ -4,15 +4,17 @@ import shutil
 from pathlib import Path
 
 from beatbuddy.agents.base import StageContext
+from beatbuddy.analysis import extract_onsets
 from beatbuddy.exceptions import StageExecutionError
 from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
 
 
 class SourceSeparationAgent:
+    name = "source_separation"
+
     def _detect_device(self) -> str:
         try:
             import torch
-
             if torch.cuda.is_available():
                 return "cuda"
             if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
@@ -20,8 +22,6 @@ class SourceSeparationAgent:
         except ImportError:
             pass
         return "cpu"
-
-    name = "source_separation"
 
     async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
         input_wav = context.job_root / "input.wav"
@@ -63,12 +63,21 @@ class SourceSeparationAgent:
         if drums_path != canonical_path:
             shutil.copy2(drums_path, canonical_path)
 
+        # Extraction of onsets from the ISOLATED drum stem for perfect sync
+        context.logger.info("Extracting rhythmic onsets from drum stem", extra={"stage": self.name})
+        onsets, warnings = await extract_onsets(canonical_path)
+
         return ArtifactRecord(
             stage=self.name,
             status="success",
             input_paths=[str(input_wav)],
             output_paths=[str(canonical_path)],
-            metrics={"backend": job.source_separator, "device": self._detect_device()},
+            metrics={
+                "backend": job.source_separator,
+                "device": self._detect_device(),
+                "onsets": onsets,
+            },
+            warnings=warnings,
             started_at=utc_now_iso(),
         )
 
