@@ -5,6 +5,7 @@ from pathlib import Path
 
 from beatbuddy.agents.base import StageContext
 from beatbuddy.models import ArtifactRecord, EvaluationReport, SongJob, utc_now_iso
+from beatbuddy.openai_integration import OpenAIAdvisor
 from beatbuddy.store import load_artifact, read_json, write_model
 
 
@@ -17,26 +18,35 @@ class EvaluatorAgent:
         segmenter_record = load_artifact(context.project_root, job.id, "structure_segmenter")
         advisor_record = load_artifact(context.project_root, job.id, "openai_advisor")
         exporter_record = load_artifact(context.project_root, job.id, "bb_export_assistant")
+        
         try:
             source_analysis = read_json(context.artifacts_dir / "source_analysis.json")
         except (FileNotFoundError, json.JSONDecodeError):
-            context.logger.warning("source_analysis.json missing or corrupt; using defaults")
             source_analysis = {}
         try:
             sections_plan = read_json(context.artifacts_dir / "sections_plan.json")
         except (FileNotFoundError, json.JSONDecodeError):
-            context.logger.warning("sections_plan.json missing or corrupt; using defaults")
             sections_plan = {}
         try:
             export_manifest = read_json(context.job_root / "export_manifest.json")
         except (FileNotFoundError, json.JSONDecodeError):
-            context.logger.warning("export_manifest.json missing or corrupt; using defaults")
             export_manifest = {}
 
         generated_files: list[str] = []
         for record in [quantizer_record, segmenter_record, advisor_record, exporter_record]:
             if record:
                 generated_files.extend(record.output_paths)
+
+        # NEW: AI Qualitative Critique
+        ai_critique = None
+        if job.openai_enabled and quantizer_record and export_manifest:
+            context.logger.info("Requesting AI qualitative critique", extra={"stage": self.name})
+            advisor = OpenAIAdvisor()
+            ai_critique = await advisor.critique_result(
+                job,
+                quantizer_record.metrics,
+                export_manifest
+            )
 
         report = EvaluationReport(
             quantization_stats=quantizer_record.metrics if quantizer_record else {},
@@ -47,6 +57,7 @@ class EvaluatorAgent:
             ),
             generated_files=generated_files,
             ai_summary=advisor_record.metrics if advisor_record else {},
+            ai_critique=ai_critique,
             detected_style=source_analysis.get("detected_style"),
             segmenter_profile=sections_plan.get("segmenter_profile", {}),
             recommended_categories=list(sections_plan.get("recommended_categories", [])),
@@ -81,20 +92,28 @@ class EvaluatorAgent:
             f"- Quantization stats: `{report.quantization_stats}`",
             f"- Detected style: `{report.detected_style}`",
             f"- Segmenter profile: `{report.segmenter_profile}`",
-            f"- Recommended categories: `{report.recommended_categories}`",
-            f"- Recommended drumsets: `{report.recommended_drumsets}`",
             f"- Selected drumset: `{report.selected_drumset}`",
             f"- Suggested song category: `{report.suggested_song_category}`",
             f"- Song category source: `{report.song_category_source}`",
-            f"- AI summary: `{report.ai_summary}`",
         ]
+        
+        if report.ai_critique:
+            lines.extend([
+                "",
+                "## AI Musical Critique",
+                report.ai_critique
+            ])
+
         if report.structural_warnings:
-            lines.append("- Structural warnings:")
+            lines.extend(["", "## Structural warnings:"])
             for warning in report.structural_warnings:
-                lines.append(f"  - {warning}")
-        else:
-            lines.append("- Structural warnings: none")
-        lines.append("- Generated files:")
+                lines.append(f"- {warning}")
+        
+        lines.extend([
+            "",
+            "## Generated files:"
+        ])
         for item in report.generated_files:
-            lines.append(f"  - {item}")
+            lines.append(f"- {item}")
+            
         return "\n".join(lines) + "\n"

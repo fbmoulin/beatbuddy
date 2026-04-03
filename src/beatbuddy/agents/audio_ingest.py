@@ -8,7 +8,8 @@ from beatbuddy.agents.base import StageContext
 from beatbuddy.analysis import detect_bpm
 from beatbuddy.exceptions import StageExecutionError
 from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
-from beatbuddy.reference import recommend_drumsets_for_label
+from beatbuddy.openai_integration import OpenAIAdvisor
+from beatbuddy.reference import recommend_drumsets_for_label, canonicalize_drumset_name
 from beatbuddy.store import write_json
 
 
@@ -41,7 +42,7 @@ class AudioIngestAgent:
             command, cwd=context.job_root, logger=context.logger, stage=self.name
         )
 
-        # Silence/Volume detection to avoid empty processing
+        # Silence/Volume detection
         vol_cmd = ["ffmpeg", "-i", str(output_wav), "-af", "volumedetect", "-f", "null", "-"]
         vol_res = await context.runner.run(
             vol_cmd, cwd=context.job_root, logger=context.logger, stage=self.name
@@ -56,12 +57,29 @@ class AudioIngestAgent:
             )
 
         bpm, warnings = await detect_bpm(output_wav)
+        
+        # Heuristic recommendations
         detected_drumset, candidate_drumsets, detected_style = await asyncio.to_thread(
             recommend_drumsets_for_label,
             context.project_root,
             job.input_path,
             job.drumset_preset,
         )
+
+        # AI Enrichment: Predição baseada no filename
+        if job.openai_enabled:
+            context.logger.info("Enriching metadata via OpenAI", extra={"stage": self.name})
+            advisor = OpenAIAdvisor()
+            ai_meta = await advisor.predict_ingest_metadata(input_path.name, context.project_root)
+            if ai_meta.get("style"):
+                detected_style = ai_meta["style"]
+            if ai_meta.get("recommended_drumset"):
+                detected_drumset = canonicalize_drumset_name(
+                    context.project_root, 
+                    ai_meta["recommended_drumset"],
+                    fallback=detected_drumset
+                )
+
         analysis = {
             "duration_seconds": duration_seconds,
             "sample_rate": frame_rate,

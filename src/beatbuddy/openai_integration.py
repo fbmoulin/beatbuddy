@@ -80,6 +80,9 @@ class OpenAIAdvisor:
             warnings.append(f"OpenAI advisor request failed: {exc}")
             return None, warnings
 
+        def _ensure_dict(val):
+            return val if isinstance(val, dict) else {}
+
         advice = OpenAIArrangementAdvice(
             model=job.openai_model,
             genre=parsed.get("genre"),
@@ -91,14 +94,106 @@ class OpenAIAdvisor:
             confidence=float(parsed.get("confidence", 0.0) or 0.0),
             arrangement_summary=parsed.get("arrangement_summary", ""),
             operator_notes=list(parsed.get("operator_notes", [])),
-            section_notes=dict(parsed.get("section_notes", {})),
-            semantic_map=dict(parsed.get("semantic_map", {})),
+            section_notes=_ensure_dict(parsed.get("section_notes", {})),
+            semantic_map=_ensure_dict(parsed.get("semantic_map", {})),
         )
         if parsed.get("recommended_drumset_preset") != advice.recommended_drumset_preset:
             warnings.append(
                 "OpenAI drumset recommendation was normalized to a known BeatBuddy preset."
             )
         return advice, warnings
+
+    async def predict_ingest_metadata(self, filename: str, project_root: Path) -> dict[str, Any]:
+        """Infer style and drumset from filename before audio processing."""
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key: return {}
+        try:
+            from openai import OpenAI
+            client = OpenAI(api_key=api_key)
+            allowed = available_drumsets(project_root)
+            response = await asyncio.to_thread(
+                client.chat.completions.create,
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "You are a music metadata expert. Return JSON with keys: style, recommended_drumset (must be from the list)."},
+                    {"role": "user", "content": f"Filename: {filename}\nAllowed kits: {allowed}"}
+                ],
+                response_format={"type": "json_object"}
+            )
+            return json.loads(response.choices[0].message.content)
+        except Exception:
+            return {}
+
+    async def suggest_smart_mapping(self, note_distribution: dict[int, int], style: str) -> dict[int, int]:
+        """Suggest MIDI remapping based on note frequency and style."""
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key: return {}
+        try:
+            from openai import OpenAI
+            client = OpenAI(api_key=api_key)
+            response = await asyncio.to_thread(
+                client.chat.completions.create,
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "You are a MIDI engineer. Return a JSON map of {source_note: target_note} to fix common drum transcription misplacements for the given style."},
+                    {"role": "user", "content": f"Style: {style}\nNote Distribution (note:count): {note_distribution}"}
+                ],
+                response_format={"type": "json_object"}
+            )
+            # Convert keys back to int
+            mapping = json.loads(response.choices[0].message.content)
+            return {int(k): int(v) for k, v in mapping.items() if str(k).isdigit()}
+        except Exception:
+            return {}
+
+    async def critique_result(
+        self,
+        job: SongJob,
+        quantization_stats: dict[str, Any],
+        export_manifest: dict[str, Any],
+    ) -> str | None:
+        """Provide a qualitative AI critique of the final pipeline output."""
+        if not job.openai_enabled:
+            return None
+
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            return None
+
+        try:
+            from openai import OpenAI
+        except ImportError:
+            return None
+
+        payload = {
+            "quantization": quantization_stats,
+            "manifest": export_manifest,
+            "humanization_params": {
+                "enabled": job.humanize,
+                "strength": job.humanize_strength,
+            }
+        }
+
+        try:
+            client = OpenAI(api_key=api_key)
+            response = await asyncio.to_thread(
+                client.chat.completions.create,
+                model=job.openai_model,
+                messages=[
+                    {
+                        "role": "system", 
+                        "content": "You are a professional music producer reviewing a drum MIDI transcription for the BeatBuddy pedal. Provide a 2-3 sentence qualitative critique focusing on rhythmic integrity and musicality."
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Review this output data: {json.dumps(payload)}"
+                    }
+                ],
+                max_tokens=150
+            )
+            return response.choices[0].message.content.strip()
+        except Exception:
+            return "AI critique unavailable."
 
     def _create_response(
         self,

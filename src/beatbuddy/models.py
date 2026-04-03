@@ -74,6 +74,7 @@ class EvaluationReport(BaseModel):
     export_readiness: bool = False
     generated_files: list[str] = Field(default_factory=list)
     ai_summary: dict[str, Any] = Field(default_factory=dict)
+    ai_critique: str | None = None
     detected_style: str | None = None
     segmenter_profile: dict[str, Any] = Field(default_factory=dict)
     recommended_categories: list[str] = Field(default_factory=list)

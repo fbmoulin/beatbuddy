@@ -172,7 +172,7 @@ def map_note_to_minimal_gm(note: int) -> int | None:
     return None
 
 
-def remap_to_minimal_gm(input_path: Path, output_path: Path) -> dict[str, int]:
+def remap_to_minimal_gm(input_path: Path, output_path: Path, custom_map: dict[int, int] | None = None) -> dict[str, int]:
     mid = MidiFile(str(input_path))
     out = MidiFile(type=0, ticks_per_beat=mid.ticks_per_beat)
     out_track = MidiTrack()
@@ -188,7 +188,10 @@ def remap_to_minimal_gm(input_path: Path, output_path: Path) -> dict[str, int]:
 
     mapped_events = []
     for absolute, msg in events:
-        mapped_note = map_note_to_minimal_gm(msg.note)
+        mapped_note = custom_map.get(msg.note) if custom_map else None
+        if mapped_note is None:
+            mapped_note = map_note_to_minimal_gm(msg.note)
+        
         if mapped_note is None:
             dropped += 1
             continue
