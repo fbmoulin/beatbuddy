@@ -37,6 +37,7 @@ from beatbuddy.store import (
     read_model,
     write_model,
 )
+from beatbuddy.validation import validate_json_file, validate_midi_file
 
 STAGE_SEQUENCE = [
     "audio_ingest",
@@ -262,6 +263,15 @@ class Orchestrator:
             record.finished_at = utc_now_iso()
             record.input_hash = current_input_hash
 
+            # NEW: Post-stage artifact validation
+            if record.status == "success":
+                for path_str in record.output_paths:
+                    path = Path(path_str)
+                    if path.suffix.lower() == ".mid":
+                        await asyncio.to_thread(validate_midi_file, path)
+                    elif path.suffix.lower() == ".json":
+                        await asyncio.to_thread(validate_json_file, path)
+
             logger.info(
                 "Finished stage",
                 extra={
@@ -286,15 +296,16 @@ class Orchestrator:
     def _load_skills(self) -> dict[str, SkillDefinition]:
         skills_dir = self.project_root / "configs" / "skills"
         definitions: dict[str, SkillDefinition] = {}
-        for path in sorted(skills_dir.glob("*.yaml")):
-            payload = yaml.safe_load(path.read_text(encoding="utf-8"))
-            skill = SkillDefinition.model_validate(payload)
-            definitions[skill.name] = skill
+        if skills_dir.exists():
+            for path in sorted(skills_dir.glob("*.yaml")):
+                payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+                skill = SkillDefinition.model_validate(payload)
+                definitions[skill.name] = skill
         return definitions
 
     def _expand_stage_dependencies(self, target_stages: list[str]) -> list[str]:
+        expanded = set()
         requested = set(target_stages)
-        expanded: set[str] = set()
 
         def visit(stage_name: str) -> None:
             if stage_name in expanded:

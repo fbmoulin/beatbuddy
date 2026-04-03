@@ -3,38 +3,27 @@
 ## Comandos
 
 ```bash
-# Instalação
-python -m pip install -e ".[dev]"
-pip install mt3-infer librosa
-
-# Testes e Qualidade
+# Qualidade e Testes
 python -m pytest -q
 python -m ruff check . --fix
 python -m ruff format .
 
-# Execução V3
+# Execução
 beatbuddy run "audio.wav" --opb --humanize
 ```
 
-## Arquitetura V3
+## Arquitetura e Reliability
 
-### Pipeline Inteligente
-Pipeline de 9 estágios com camadas de IA contextual.
+### Camadas de Segurança
+- **`tenacity`**: Decoradores de retry em `OpenAIAdvisor` para tolerância a falhas de rede.
+- **`Validation Engine`**: Módulo `validation.py` integrado ao orquestrador para checagem de corrupção de arquivos.
+- **`MT3ModelManager`**: Singleton em `drum_transcription.py` para evitar memory leaks e redundância de carga.
 
-```
-audio_ingest (AI Inferred) → source_separation (Onset Sync) → drum_transcription (MT3)
-                                                                        ↓
-                                    evaluator (AI Critique) ← bb_export_assistant (Semantic)
-```
+### Frontend Bridge (Futuro)
+- **`FastAPI`**: Exposição do orquestrador via endpoints REST e WebSockets para logs em tempo real.
 
-### Abstrações de Inteligência
-- **`OpenAIAdvisor`**: Central de inteligência para análise estrutural, remapeamento e crítica qualitativa.
-- **`Analysis Engine`**: Detecção de onsets e extração de groove para humanização adaptativa.
-- **`Store`**: Camada de persistência assíncrona robusta.
+## Convenções
 
-## Convenções V3
-
-- **Sync de Onsets**: Sempre extrair onsets do stem isolado em `source_separation`.
-- **Performance**: Usar algoritmos eficientes (busca binária) para manipulação de ticks MIDI.
-- **Modelos**: Sincronizar sempre `models.py` ao adicionar novos campos de metadados da IA.
-- **Logging**: Manter o logger do job aberto durante todo o ciclo de vida do orquestrador.
+- **Onsets**: Sempre sincronizar com o stem isolado em `source_separation`.
+- **Pesos**: Usar o Singleton manager para modelos pesados de MIR.
+- **Errors**: Seguir o padrão `raise ... from err`.

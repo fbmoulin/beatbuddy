@@ -1,44 +1,34 @@
 # BeatBuddy Pipeline V3 (SOTA 2026)
 
-O BeatBuddy Pipeline V3 é o estado da arte na transformação de áudio em assets de bateria para o ecossistema BeatBuddy. Esta versão integra inteligência artificial generativa em todas as camadas para garantir fidelidade musical, nomenclatura intuitiva e groove humano.
+O BeatBuddy Pipeline V3 é o estado da arte na transformação de áudio em assets de bateria para o ecossistema BeatBuddy. Esta versão integra inteligência artificial generativa em todas as camadas e uma infraestrutura de missão crítica para garantir fidelidade musical e confiabilidade total.
 
 Documentação complementar:
 
-- [AGENTS.md](./AGENTS.md): Arquitetura dos agentes inteligentes e lógica de onsets.
-- [configs/beatbuddy_reference.json](./configs/beatbuddy_reference.json): Taxonomia BeatBuddy.
+- [AGENTS.md](./AGENTS.md): Arquitetura dos agentes inteligentes, lógica de onsets e validação.
+- [CLAUDE.md](./CLAUDE.md): Guia de desenvolvimento e arquitetura técnica.
+- [conductor/beatbuddy-frontend-plan.md](./conductor/beatbuddy-frontend-plan.md): Plano para a interface High-Tech.
 
-## Inovações da Versão V3
+## Inovações e Confiabilidade
 
-- **Inteligência Semântica Musical:** Identificação automática de seções (Verse, Chorus, Bridge) via OpenAI, com renomeação inteligente de arquivos MIDI.
-- **Humanização Adaptativa (Groove Extraction):** Extração de micro-timing real a partir dos ataques (onsets) do áudio original, preservando o "feeling" do baterista.
-- **Mapeamento Contextual (Smart Remap):** Re-mapeamento MIDI inteligente baseado na análise de distribuição de notas e gênero musical via IA.
-- **Enriquecimento Prévio (Ingest AI):** Predição de estilo e drumset baseada no nome do arquivo e metadados antes do processamento.
-- **AI Musical Critique:** Avaliação qualitativa final do MIDI gerado por um "produtor musical virtual" no relatório de avaliação.
+- **Inteligência Semântica Musical:** Identificação automática de seções (Verse, Chorus, Bridge) via OpenAI.
+- **Humanização Adaptativa:** Extração de micro-timing real a partir do áudio original.
+- **Robustez de API:** Política de Retry com exponential backoff para todas as integrações de IA.
+- **Validação de Artefatos:** Sanity checks automáticos para MIDI e JSON logo após a geração.
+- **Performance SOTA:** Busca binária para alinhamento ($O(\log N)$) e Model Singleton para economia de memória.
 
-## Funcionalidades Core (V2 Legacy + V3)
+## Próximos Passos: High-Tech UI
 
-- **Modo One-Press (OPB):** Exportação da música completa em um único MIDI.
-- **Smart Downbeat Crash:** Injeção automática de pratos em transições.
-- **Hardware Acceleration:** Separação Demucs acelerada por GPU (CUDA/MPS).
-- **Transcrição MT3:** Backend PyTorch de alta precisão.
-- **Async I/O:** Performance otimizada com hashing SHA-256 para cache.
+Estamos expandindo o pipeline CLI para uma interface web moderna (Next.js 15 + FastAPI) com estética "Cyber-Tactical", oferecendo visualização de ondas em tempo real e mapas de pipeline interativos.
 
-## Instalação
+## Instalação e Uso
 
 ```bash
 python -m pip install -e ".[dev]"
-pip install mt3-infer librosa torch
+pip install mt3-infer librosa torch tenacity
+beatbuddy run "audio.mp3" --opb --humanize
 ```
 
-## Uso
+## Qualidade
 
-```bash
-# Execução V3 Full (Semântica + Groove + OPB)
-beatbuddy run "Back_In_Black.mp3" --opb --humanize --humanize-strength 0.7
-```
-
-## Qualidade e Engenharia
-
-- **Performance:** Busca binária para alinhamento de onsets ($O(\log N)$).
-- **Sincronia:** Extração de onsets diretamente do stem de bateria isolado.
-- **Padrões:** Python 3.12, Ruff, Pytest E2E.
+- **Linting:** 100% aprovado pelo `ruff`.
+- **Testes:** Suite completa de integração e testes unitários de onsets.

@@ -68,7 +68,7 @@ def _find_closest_onset(target: float, onsets: list[float]) -> float:
         return onsets[-1]
     before = onsets[pos - 1]
     after = onsets[pos]
-    if after - target < target - before:
+    if after - target <= target - before:
         return after
     return before
 

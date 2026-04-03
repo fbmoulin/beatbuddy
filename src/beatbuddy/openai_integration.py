@@ -7,6 +7,8 @@ from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 
+from tenacity import retry, stop_after_attempt, wait_exponential
+
 from beatbuddy.models import OpenAIArrangementAdvice, SongJob
 from beatbuddy.reference import available_drumsets, canonicalize_drumset_name
 
@@ -14,6 +16,11 @@ from beatbuddy.reference import available_drumsets, canonicalize_drumset_name
 class OpenAIAdvisor:
     """Optional OpenAI-backed advisor for metadata and arrangement hints."""
 
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        reraise=True
+    )
     async def analyze(
         self,
         job: SongJob,
@@ -78,7 +85,7 @@ class OpenAIAdvisor:
             return None, warnings
         except Exception as exc:
             warnings.append(f"OpenAI advisor request failed: {exc}")
-            return None, warnings
+            raise  # Reraise for tenacity retry
 
         def _ensure_dict(val):
             return val if isinstance(val, dict) else {}
@@ -103,6 +110,11 @@ class OpenAIAdvisor:
             )
         return advice, warnings
 
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=6),
+        reraise=False
+    )
     async def predict_ingest_metadata(self, filename: str, project_root: Path) -> dict[str, Any]:
         """Infer style and drumset from filename before audio processing."""
         api_key = os.getenv("OPENAI_API_KEY")
@@ -124,6 +136,11 @@ class OpenAIAdvisor:
         except Exception:
             return {}
 
+    @retry(
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=1, min=2, max=4),
+        reraise=False
+    )
     async def suggest_smart_mapping(self, note_distribution: dict[int, int], style: str) -> dict[int, int]:
         """Suggest MIDI remapping based on note frequency and style."""
         api_key = os.getenv("OPENAI_API_KEY")
@@ -140,12 +157,16 @@ class OpenAIAdvisor:
                 ],
                 response_format={"type": "json_object"}
             )
-            # Convert keys back to int
             mapping = json.loads(response.choices[0].message.content)
             return {int(k): int(v) for k, v in mapping.items() if str(k).isdigit()}
         except Exception:
             return {}
 
+    @retry(
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=1, min=2, max=4),
+        reraise=False
+    )
     async def critique_result(
         self,
         job: SongJob,
