@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import wave
+from pathlib import Path
 
 from beatbuddy.agents.base import StageContext
 from beatbuddy.analysis import detect_bpm
+from beatbuddy.exceptions import StageExecutionError
 from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
 from beatbuddy.reference import recommend_drumsets_for_label
 from beatbuddy.store import write_json
@@ -14,6 +16,12 @@ class AudioIngestAgent:
     name = "audio_ingest"
 
     async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
+        input_path = Path(job.input_path)
+        if not input_path.exists():
+            raise StageExecutionError(f"Input file not found: {job.input_path}")
+        if not input_path.is_file():
+            raise StageExecutionError(f"Input path is not a file: {job.input_path}")
+
         output_wav = context.job_root / "input.wav"
         command = [
             "ffmpeg",
@@ -33,8 +41,21 @@ class AudioIngestAgent:
             command, cwd=context.job_root, logger=context.logger, stage=self.name
         )
 
+        # Silence/Volume detection to avoid empty processing
+        vol_cmd = ["ffmpeg", "-i", str(output_wav), "-af", "volumedetect", "-f", "null", "-"]
+        vol_res = await context.runner.run(
+            vol_cmd, cwd=context.job_root, logger=context.logger, stage=self.name
+        )
+        if "mean_volume: -inf" in vol_res.stderr or "mean_volume: -91" in vol_res.stderr:
+            raise StageExecutionError("Input audio is silent or too quiet to process.")
+
         frame_rate, duration_seconds = await asyncio.to_thread(self._inspect_wav, output_wav)
-        bpm, warnings = await asyncio.to_thread(detect_bpm, output_wav)
+        if duration_seconds < 1.0:
+            raise StageExecutionError(
+                f"Input audio too short ({duration_seconds}s); minimum 1s required."
+            )
+
+        bpm, warnings = await detect_bpm(output_wav)
         detected_drumset, candidate_drumsets, detected_style = await asyncio.to_thread(
             recommend_drumsets_for_label,
             context.project_root,

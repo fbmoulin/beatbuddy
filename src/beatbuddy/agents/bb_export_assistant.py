@@ -6,7 +6,13 @@ from pathlib import Path
 from mido import MidiFile
 
 from beatbuddy.agents.base import StageContext
-from beatbuddy.midi import midi_duration_seconds, slice_midi_by_bars, tempo_from_midi
+from beatbuddy.midi import (
+    concatenate_midi_files,
+    inject_note_at_start,
+    midi_duration_seconds,
+    slice_midi_by_bars,
+    tempo_from_midi,
+)
 from beatbuddy.models import (
     ArtifactRecord,
     ExportManifest,
@@ -38,7 +44,27 @@ class BeatBuddyExportAssistantAgent:
                 section.end_bar,
                 section_path,
             )
+            # Smart Downbeat: Inject crash if requested by segmenter
+            if section.requires_crash:
+                context.logger.info(
+                    f"Injecting downbeat crash into {section.name}", extra={"stage": self.name}
+                )
+                await asyncio.to_thread(inject_note_at_start, section_path, 49)  # 49 is Crash 1
+
             rendered_sections.append(section.model_copy(update={"midi_path": str(section_path)}))
+
+        # OPB Mode Support: Concatenate sections if job mode is set to OPB
+        opb_path = None
+        if job.export_mode == "opb":
+            context.logger.info("Generating One-Press (OPB) MIDI file", extra={"stage": self.name})
+            opb_path = context.job_root / "song_opb.mid"
+            # Sequence: Intro -> Part A -> Part B -> Outro (simple sequence for MVP OPB)
+            opb_sources = [
+                Path(s.midi_path)
+                for s in rendered_sections
+                if s.midi_path and s.beatbuddy_role in ("intro", "main_beat", "outro")
+            ]
+            await asyncio.to_thread(concatenate_midi_files, opb_sources, opb_path)
 
         midi = await asyncio.to_thread(MidiFile, str(source_midi))
         ingest_record = load_artifact(context.project_root, job.id, "audio_ingest")
@@ -91,12 +117,14 @@ class BeatBuddyExportAssistantAgent:
                     fallback=selected_drumset,
                 )
                 drumset_source = "openai_advisor"
+
         ordered_candidate_categories = candidate_song_categories
         if selected_song_category and (
             job.song_category_locked or selected_song_category not in ordered_candidate_categories
         ):
             ordered_candidate_categories = [selected_song_category, *candidate_song_categories]
             ordered_candidate_categories = list(dict.fromkeys(ordered_candidate_categories))
+
         manifest = ExportManifest(
             song_name=Path(job.input_path).stem,
             bpm=round(job.target_bpm or detected_bpm or tempo_from_midi(midi), 3),
@@ -132,11 +160,13 @@ class BeatBuddyExportAssistantAgent:
             output_paths=[
                 str(manifest_path),
                 str(checklist_path),
+                *([str(opb_path)] if opb_path else []),
                 *[s.midi_path for s in rendered_sections if s.midi_path],
             ],
             metrics={
                 "section_count": len(rendered_sections),
                 "duration_seconds": await asyncio.to_thread(midi_duration_seconds, source_midi),
+                "export_mode": job.export_mode,
             },
             started_at=utc_now_iso(),
         )

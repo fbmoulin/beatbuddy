@@ -17,12 +17,15 @@ class SongJob(BaseModel):
     input_path: str
     output_dir: str
     source_separator: Literal["demucs", "spleeter"] = "demucs"
-    transcription_backend: Literal["omnizart"] = "omnizart"
+    transcription_backend: Literal["omnizart", "mt3"] = "mt3"
     target_bpm: float | None = None
     drumset_preset: str = "Standard"
     drumset_locked: bool = False
     preferred_song_category: str | None = None
     song_category_locked: bool = False
+    export_mode: Literal["multi-part", "opb"] = "multi-part"
+    humanize: bool = False
+    humanize_strength: float = 0.5
     openai_enabled: bool = True
     openai_model: str = "gpt-5-mini"
     created_at: str = Field(default_factory=utc_now_iso)
@@ -32,6 +35,7 @@ class ArtifactRecord(BaseModel):
     stage: str
     status: StageStatus
     input_paths: list[str] = Field(default_factory=list)
+    input_hash: str | None = None
     output_paths: list[str] = Field(default_factory=list)
     metrics: dict[str, Any] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
@@ -45,6 +49,7 @@ class SectionArtifact(BaseModel):
     end_bar: int
     midi_path: str | None = None
     beatbuddy_role: str
+    requires_crash: bool = False
 
 
 class ExportManifest(BaseModel):

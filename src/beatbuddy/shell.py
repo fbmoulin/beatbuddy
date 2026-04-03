@@ -7,7 +7,7 @@ from logging import Logger
 from pathlib import Path
 from typing import Protocol
 
-from beatbuddy.exceptions import StageExecutionError
+from beatbuddy.exceptions import CommandTimeoutError, StageExecutionError
 from beatbuddy.models import CommandResult
 
 
@@ -18,6 +18,7 @@ class Runner(Protocol):
         cwd: Path | None = None,
         logger: Logger | None = None,
         stage: str | None = None,
+        timeout: float | None = 600,
     ) -> CommandResult: ...
 
 
@@ -30,6 +31,7 @@ class SubprocessRunner:
         cwd: Path | None = None,
         logger: Logger | None = None,
         stage: str | None = None,
+        timeout: float | None = 600,
     ) -> CommandResult:
         started = time.perf_counter()
         if logger:
@@ -43,7 +45,16 @@ class SubprocessRunner:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout, stderr = await process.communicate()
+        try:
+            if timeout is None:
+                stdout, stderr = await process.communicate()
+            else:
+                stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        except TimeoutError as err:
+            process.kill()
+            raise CommandTimeoutError(
+                f"Command timed out after {timeout}s: {' '.join(command)}"
+            ) from err
         encoding = locale.getpreferredencoding(False) or "utf-8"
         result = CommandResult(
             command=command,

@@ -31,11 +31,20 @@ class DrumsetMapperAgent:
         context.logger.info("Starting drumset remap", extra={"stage": self.name})
         metrics = await asyncio.to_thread(remap_to_minimal_gm, input_midi, output_midi)
         metrics["target_drumset_preset"] = target_drumset
+        warnings: list[str] = []
+        total_events = metrics.get("remapped_events", 0) + metrics.get("dropped_events", 0)
+        if total_events > 0:
+            drop_pct = metrics.get("dropped_events", 0) / total_events * 100
+            if drop_pct > 10:
+                warnings.append(
+                    f"{drop_pct:.1f}% of MIDI note events were dropped during GM remapping."
+                )
         return ArtifactRecord(
             stage=self.name,
             status="success",
             input_paths=[str(input_midi)],
             output_paths=[str(output_midi)],
             metrics=metrics,
+            warnings=warnings,
             started_at=utc_now_iso(),
         )

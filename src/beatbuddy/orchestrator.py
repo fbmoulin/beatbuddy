@@ -28,6 +28,7 @@ from beatbuddy.reference import (
 from beatbuddy.shell import Runner, SubprocessRunner
 from beatbuddy.store import (
     artifact_file,
+    calculate_file_hash,
     ensure_dir,
     job_file,
     job_root,
@@ -48,18 +49,6 @@ STAGE_SEQUENCE = [
     "bb_export_assistant",
     "evaluator",
 ]
-
-STAGE_DEPENDENCIES: dict[str, list[str]] = {
-    "audio_ingest": [],
-    "source_separation": ["audio_ingest"],
-    "drum_transcription": ["source_separation"],
-    "midi_quantizer": ["drum_transcription"],
-    "drumset_mapper": ["midi_quantizer"],
-    "structure_segmenter": ["audio_ingest", "drumset_mapper"],
-    "openai_advisor": ["audio_ingest", "structure_segmenter"],
-    "bb_export_assistant": ["audio_ingest", "drumset_mapper", "structure_segmenter"],
-    "evaluator": ["audio_ingest", "structure_segmenter", "bb_export_assistant"],
-}
 
 STAGE_PREREQUISITES: dict[str, list[str]] = {
     "audio_ingest": [],
@@ -108,6 +97,9 @@ class Orchestrator:
         job_id: str | None = None,
         openai_model: str = "gpt-5-mini",
         openai_enabled: bool = True,
+        export_mode: str = "multi-part",
+        humanize: bool = False,
+        humanize_strength: float = 0.5,
     ) -> SongJob:
         resolved_job_id = job_id or slugify(input_path.stem)
         output_dir = job_root(self.project_root, resolved_job_id)
@@ -134,15 +126,17 @@ class Orchestrator:
             source_separator=source_separator,
             openai_model=openai_model,
             openai_enabled=openai_enabled,
+            export_mode=export_mode,
+            humanize=humanize,
+            humanize_strength=humanize_strength,
         )
         write_model(job_file(self.project_root, job.id), job)
         return job
 
     def register_job(self, job: SongJob) -> SongJob:
-        output_dir = Path(job.output_dir)
-        if not output_dir.is_absolute():
-            output_dir = job_root(self.project_root, job.id)
-            job = job.model_copy(update={"output_dir": str(output_dir)})
+        # Force refresh output_dir based on current project_root for portability
+        output_dir = job_root(self.project_root, job.id)
+        job = job.model_copy(update={"output_dir": str(output_dir)})
         if job.preferred_song_category:
             job = job.model_copy(
                 update={
@@ -158,9 +152,16 @@ class Orchestrator:
 
     def load_job_manifest(self, manifest_path: Path) -> SongJob:
         manifest_job = read_model(manifest_path, SongJob)
+        # Try to resolve input_path relative to manifest if it does not exist as absolute
+        input_path = Path(manifest_job.input_path)
+        if not input_path.exists():
+            relative_input = manifest_path.parent / input_path.name
+            if relative_input.exists():
+                input_path = relative_input
+
         normalized = manifest_job.model_copy(
             update={
-                "input_path": str(Path(manifest_job.input_path).resolve()),
+                "input_path": str(input_path.resolve()),
                 "output_dir": str(job_root(self.project_root, manifest_job.id)),
             }
         )
@@ -178,32 +179,65 @@ class Orchestrator:
         stages: Iterable[str] | None = None,
     ) -> list[ArtifactRecord]:
         chosen_stages = self._expand_stage_dependencies(list(stages) if stages else STAGE_SEQUENCE)
+        job_root_path = ensure_dir(Path(job.output_dir))
+        logger = build_job_logger(job_root_path, job.id)
+        logger.info(
+            "Job started",
+            extra={"job_id": job.id, "total_stages": len(chosen_stages), "stages": chosen_stages},
+        )
         records: list[ArtifactRecord] = []
-        for stage_name in chosen_stages:
-            records.append(await self.run_stage_async(job, stage_name))
-        return records
+        try:
+            for stage_name in chosen_stages:
+                records.append(await self.run_stage_async(job, stage_name, logger=logger))
+
+            success_count = sum(1 for r in records if r.status == "success")
+            logger.info(
+                "Job completed",
+                extra={"job_id": job.id, "success_count": success_count, "total": len(records)},
+            )
+            return records
+        finally:
+            close_job_logger(logger)
 
     def run_stage(self, job: SongJob, stage_name: str) -> ArtifactRecord:
         return asyncio.run(self.run_stage_async(job, stage_name))
 
-    async def run_stage_async(self, job: SongJob, stage_name: str) -> ArtifactRecord:
+    async def run_stage_async(
+        self,
+        job: SongJob,
+        stage_name: str,
+        logger: object | None = None,
+    ) -> ArtifactRecord:
         for prerequisite in STAGE_PREREQUISITES.get(stage_name, []):
-            prior = load_artifact(self.project_root, job.id, prerequisite)
-            if not (
-                prior
-                and prior.status == "success"
-                and all(Path(path).exists() for path in prior.output_paths)
-            ):
-                await self.run_stage_async(job, prerequisite)
+            await self.run_stage_async(job, prerequisite, logger=logger)
 
         prior = load_artifact(self.project_root, job.id, stage_name)
         job_root_path = ensure_dir(Path(job.output_dir))
-        logger = build_job_logger(job_root_path, job.id)
+
+        # Use provided logger or create a temporary one (for single stage runs)
+        should_close = False
+        if logger is None:
+            logger = build_job_logger(job_root_path, job.id)
+            should_close = True
+
         try:
+            # 1. Calculate input hash for cache validation
+            current_input_hash = None
+            if stage_name == "audio_ingest":
+                current_input_hash = calculate_file_hash(Path(job.input_path))
+            else:
+                # For other stages, hash the main output of their primary prerequisite
+                prereqs = STAGE_PREREQUISITES.get(stage_name, [])
+                if prereqs:
+                    main_prereq = load_artifact(self.project_root, job.id, prereqs[0])
+                    if main_prereq and main_prereq.output_paths:
+                        current_input_hash = calculate_file_hash(Path(main_prereq.output_paths[0]))
+
             if (
                 prior
                 and prior.status == "success"
                 and all(Path(path).exists() for path in prior.output_paths)
+                and (current_input_hash is None or prior.input_hash == current_input_hash)
             ):
                 logger.info(
                     "Skipping stage because cached artifacts are valid",
@@ -226,6 +260,8 @@ class Orchestrator:
             )
             record = await agent.run(job, context)
             record.finished_at = utc_now_iso()
+            record.input_hash = current_input_hash
+
             logger.info(
                 "Finished stage",
                 extra={
@@ -238,7 +274,8 @@ class Orchestrator:
             write_model(artifact_file(self.project_root, job.id, stage_name), record)
             return record
         finally:
-            close_job_logger(logger)
+            if should_close:
+                close_job_logger(logger)
 
     def evaluate(self, job_id: str) -> ArtifactRecord:
         return asyncio.run(self.evaluate_async(job_id))

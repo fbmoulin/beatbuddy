@@ -20,6 +20,8 @@ class MidiQuantizerAgent:
             input_midi,
             output_midi,
             job.target_bpm,
+            humanize=job.humanize,
+            humanize_strength=job.humanize_strength,
         )
         stats_path = context.artifacts_dir / "quantization_stats.json"
         write_json(stats_path, metrics)

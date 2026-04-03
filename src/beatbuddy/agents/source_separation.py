@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from beatbuddy.agents.base import StageContext
@@ -8,6 +9,18 @@ from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
 
 
 class SourceSeparationAgent:
+    def _detect_device(self) -> str:
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                return "cuda"
+            if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+                return "mps"
+        except ImportError:
+            pass
+        return "cpu"
+
     name = "source_separation"
 
     async def run(self, job: SongJob, context: StageContext) -> ArtifactRecord:
@@ -23,16 +36,20 @@ class SourceSeparationAgent:
                 str(input_wav),
             ]
         else:
+            device = self._detect_device()
             command = [
                 "python",
                 "-m",
                 "demucs.separate",
                 "-n",
                 "htdemucs",
+                "--device",
+                device,
                 "-o",
                 str(context.stems_dir),
                 str(input_wav),
             ]
+            context.logger.info(f"Demucs will use device: {device}", extra={"stage": self.name})
 
         context.logger.info("Starting source separation", extra={"stage": self.name})
         await context.runner.run(
@@ -44,14 +61,14 @@ class SourceSeparationAgent:
 
         canonical_path = context.stems_dir / "drums.wav"
         if drums_path != canonical_path:
-            canonical_path.write_bytes(drums_path.read_bytes())
+            shutil.copy2(drums_path, canonical_path)
 
         return ArtifactRecord(
             stage=self.name,
             status="success",
             input_paths=[str(input_wav)],
             output_paths=[str(canonical_path)],
-            metrics={"backend": job.source_separator},
+            metrics={"backend": job.source_separator, "device": self._detect_device()},
             started_at=utc_now_iso(),
         )
 

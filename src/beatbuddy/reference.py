@@ -94,7 +94,7 @@ STYLE_SEGMENTER_PROFILES = {
 
 
 def _normalize(value: str) -> str:
-    return value.strip().lower().replace("_", " ").replace("-", " ")
+    return " ".join(value.strip().lower().replace("_", " ").replace("-", " ").split())
 
 
 @lru_cache(maxsize=8)

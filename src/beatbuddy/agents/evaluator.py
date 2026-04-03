@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from beatbuddy.agents.base import StageContext
@@ -16,9 +17,21 @@ class EvaluatorAgent:
         segmenter_record = load_artifact(context.project_root, job.id, "structure_segmenter")
         advisor_record = load_artifact(context.project_root, job.id, "openai_advisor")
         exporter_record = load_artifact(context.project_root, job.id, "bb_export_assistant")
-        source_analysis = read_json(context.artifacts_dir / "source_analysis.json")
-        sections_plan = read_json(context.artifacts_dir / "sections_plan.json")
-        export_manifest = read_json(context.job_root / "export_manifest.json")
+        try:
+            source_analysis = read_json(context.artifacts_dir / "source_analysis.json")
+        except (FileNotFoundError, json.JSONDecodeError):
+            context.logger.warning("source_analysis.json missing or corrupt; using defaults")
+            source_analysis = {}
+        try:
+            sections_plan = read_json(context.artifacts_dir / "sections_plan.json")
+        except (FileNotFoundError, json.JSONDecodeError):
+            context.logger.warning("sections_plan.json missing or corrupt; using defaults")
+            sections_plan = {}
+        try:
+            export_manifest = read_json(context.job_root / "export_manifest.json")
+        except (FileNotFoundError, json.JSONDecodeError):
+            context.logger.warning("export_manifest.json missing or corrupt; using defaults")
+            export_manifest = {}
 
         generated_files: list[str] = []
         for record in [quantizer_record, segmenter_record, advisor_record, exporter_record]:

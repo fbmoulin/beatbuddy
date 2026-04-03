@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import random
 from pathlib import Path
 from statistics import mean
 
@@ -10,15 +11,27 @@ from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo, tick2seco
 GM_MINIMAL_MAP: dict[str, set[int]] = {
     "kick": {35, 36},
     "snare": {37, 38, 39, 40},
-    "hihat_closed": {22, 42, 44},
+    "hihat_closed": {22, 42},
+    "hihat_pedal": {44},
     "hihat_open": {26, 46},
+    "tom_low": {41, 43},
+    "tom_mid": {45, 47, 48},
+    "tom_high": {50},
+    "crash": {49, 52, 55, 57},
+    "ride": {51, 53, 59},
 }
 
 GM_TARGET_NOTES = {
     "kick": 36,
     "snare": 38,
     "hihat_closed": 42,
+    "hihat_pedal": 44,
     "hihat_open": 46,
+    "tom_low": 41,
+    "tom_mid": 45,
+    "tom_high": 48,
+    "crash": 49,
+    "ride": 51,
 }
 
 
@@ -54,6 +67,8 @@ def quantize_midi_file(
     percussion_channel: int = 9,
     velocity_gain: float = 1.1,
     velocity_offset: int = 4,
+    humanize: bool = False,
+    humanize_strength: float = 0.5,
 ) -> dict[str, float | int]:
     mid = MidiFile(str(input_path))
     tempo_bpm = bpm or tempo_from_midi(mid)
@@ -70,16 +85,29 @@ def quantize_midi_file(
     moved_ticks: list[int] = []
     velocities_before: list[int] = []
     velocities_after: list[int] = []
+
     for absolute, msg in events:
         quantized = int(round(absolute / grid) * grid)
+
+        if humanize:
+            max_jitter = int(grid * 0.15 * humanize_strength)
+            if max_jitter > 0:
+                quantized += random.randint(-max_jitter, max_jitter)
+                quantized = max(0, quantized)
+
         moved_ticks.append(abs(quantized - absolute))
         copied = msg.copy(channel=percussion_channel, time=0)
+
         if copied.type == "note_on" and copied.velocity > 0:
             velocities_before.append(copied.velocity)
-            copied.velocity = min(
-                127, max(1, int(copied.velocity * velocity_gain + velocity_offset))
-            )
+            new_vel = int(copied.velocity * velocity_gain + velocity_offset)
+            if humanize:
+                vel_jitter = int(10 * humanize_strength)
+                if vel_jitter > 0:
+                    new_vel += random.randint(-vel_jitter, vel_jitter)
+            copied.velocity = min(127, max(1, new_vel))
             velocities_after.append(copied.velocity)
+
         quantized_events.append((quantized, copied))
 
     quantized_events.sort(key=lambda item: (item[0], 0 if item[1].type == "note_off" else 1))
@@ -100,6 +128,7 @@ def quantize_midi_file(
         "avg_tick_adjustment": round(mean(moved_ticks), 3) if moved_ticks else 0.0,
         "avg_velocity_before": round(mean(velocities_before), 3) if velocities_before else 0.0,
         "avg_velocity_after": round(mean(velocities_after), 3) if velocities_after else 0.0,
+        "humanized": humanize,
     }
 
 
@@ -116,20 +145,30 @@ def remap_to_minimal_gm(input_path: Path, output_path: Path) -> dict[str, int]:
     out_track = MidiTrack()
     out.tracks.append(out_track)
 
+    for msg in mid.tracks[0]:
+        if msg.is_meta or msg.type == "set_tempo":
+            out_track.append(msg.copy(time=0))
+
+    events = _collect_note_events(mid)
     dropped = 0
     remapped = 0
 
-    for msg in mid.tracks[0]:
-        if msg.type in {"note_on", "note_off"}:
-            mapped_note = map_note_to_minimal_gm(msg.note)
-            if mapped_note is None:
-                dropped += 1
-                continue
-            remapped += 1
-            out_track.append(msg.copy(note=mapped_note, channel=9))
+    mapped_events = []
+    for absolute, msg in events:
+        mapped_note = map_note_to_minimal_gm(msg.note)
+        if mapped_note is None:
+            dropped += 1
             continue
-        out_track.append(msg.copy())
+        remapped += 1
+        mapped_events.append((absolute, msg.copy(note=mapped_note, channel=9)))
 
+    last_tick = 0
+    for absolute, msg in mapped_events:
+        delta = absolute - last_tick
+        last_tick = absolute
+        out_track.append(msg.copy(time=delta))
+
+    out_track.append(MetaMessage("end_of_track", time=0))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     out.save(str(output_path))
     return {"remapped_events": remapped, "dropped_events": dropped}
@@ -182,7 +221,7 @@ def slice_midi_by_bars(input_path: Path, start_bar: int, end_bar: int, output_pa
 
     last_tick = 0
     for msg in mid.tracks[0]:
-        if msg.type not in {"note_on", "note_off", "end_of_track"}:
+        if msg.is_meta or msg.type == "set_tempo":
             track.append(msg.copy(time=0))
 
     for absolute, msg in absolute_events:
@@ -199,3 +238,68 @@ def midi_duration_seconds(path: Path) -> float:
     mid = MidiFile(str(path))
     tempo = bpm2tempo(tempo_from_midi(mid))
     return round(tick2second(midi_total_ticks(mid), mid.ticks_per_beat, tempo), 3)
+
+
+def inject_note_at_start(midi_path: Path, note: int, velocity: int = 100, channel: int = 9) -> None:
+    mid = MidiFile(str(midi_path))
+    track = mid.tracks[0]
+    absolute = 0
+    for msg in track:
+        absolute += msg.time
+        if absolute > 10:
+            break
+        if msg.type == "note_on" and msg.note == note:
+            return
+
+    new_on = Message("note_on", note=note, velocity=velocity, channel=channel, time=0)
+    new_off = Message("note_off", note=note, velocity=0, channel=channel, time=48)
+
+    insert_idx = 0
+    for i, msg in enumerate(track):
+        if not msg.is_meta:
+            insert_idx = i
+            break
+
+    track.insert(insert_idx, new_on)
+    track.insert(insert_idx + 1, new_off)
+    if len(track) > insert_idx + 2:
+        orig_msg = track[insert_idx + 2]
+        track[insert_idx + 2] = orig_msg.copy(time=max(0, orig_msg.time - 48))
+    mid.save(str(midi_path))
+
+
+def concatenate_midi_files(input_paths: list[Path], output_path: Path) -> None:
+    if not input_paths:
+        return
+
+    first = MidiFile(str(input_paths[0]))
+    out = MidiFile(type=0, ticks_per_beat=first.ticks_per_beat)
+    out_track = MidiTrack()
+    out.tracks.append(out_track)
+
+    for msg in first.tracks[0]:
+        if msg.is_meta or msg.type == "set_tempo":
+            out_track.append(msg.copy(time=0))
+
+    # Simplified but correct implementation using a global event list
+    all_concatenated_events: list[tuple[int, Message]] = []
+    current_tick_cursor = 0
+    for path in input_paths:
+        mid = MidiFile(str(path))
+        bar_ticks = ticks_per_bar(mid)
+        file_bars = total_bars(mid)
+        for absolute, msg in _collect_note_events(mid):
+            all_concatenated_events.append((current_tick_cursor + absolute, msg))
+        current_tick_cursor += file_bars * bar_ticks
+
+    all_concatenated_events.sort(key=lambda item: (item[0], 0 if item[1].type == "note_off" else 1))
+
+    last_tick = 0
+    for absolute, msg in all_concatenated_events:
+        delta = absolute - last_tick
+        out_track.append(msg.copy(time=delta))
+        last_tick = absolute
+
+    out_track.append(MetaMessage("end_of_track", time=0))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(str(output_path))
