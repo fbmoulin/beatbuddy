@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+StageStatus = Literal["pending", "running", "success", "failed", "skipped"]
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+class SongJob(BaseModel):
+    id: str
+    input_path: str
+    output_dir: str
+    source_separator: Literal["demucs", "spleeter"] = "demucs"
+    transcription_backend: Literal["omnizart"] = "omnizart"
+    target_bpm: float | None = None
+    drumset_preset: str = "GM Standard"
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class ArtifactRecord(BaseModel):
+    stage: str
+    status: StageStatus
+    input_paths: list[str] = Field(default_factory=list)
+    output_paths: list[str] = Field(default_factory=list)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+    started_at: str = Field(default_factory=utc_now_iso)
+    finished_at: str | None = None
+
+
+class SectionArtifact(BaseModel):
+    name: str
+    start_bar: int
+    end_bar: int
+    midi_path: str | None = None
+    beatbuddy_role: str
+
+
+class ExportManifest(BaseModel):
+    song_name: str
+    bpm: float
+    drumset_name: str
+    ordered_sections: list[SectionArtifact]
+    expected_song_parts: list[str]
+
+
+class EvaluationReport(BaseModel):
+    onset_f1: dict[str, float | None] = Field(
+        default_factory=lambda: {"kick": None, "snare": None, "hihat": None}
+    )
+    quantization_stats: dict[str, Any] = Field(default_factory=dict)
+    structural_warnings: list[str] = Field(default_factory=list)
+    export_readiness: bool = False
+    generated_files: list[str] = Field(default_factory=list)
+
+
+class SkillDefinition(BaseModel):
+    name: str
+    responsibility: str
+    inputs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
+    recoverable_errors: list[str] = Field(default_factory=list)
+    success_criteria: list[str] = Field(default_factory=list)
+
+
+class CommandResult(BaseModel):
+    command: list[str]
+    returncode: int
+    stdout: str = ""
+    stderr: str = ""

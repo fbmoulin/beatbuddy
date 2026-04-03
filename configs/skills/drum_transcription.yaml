@@ -1,0 +1,11 @@
+name: drum_transcription
+responsibility: Transcribe the drum stem to raw MIDI.
+inputs:
+  - stems/drums.wav
+outputs:
+  - midi/drums_raw.mid
+recoverable_errors:
+  - omnizart missing
+  - backend produced no MIDI
+success_criteria:
+  - raw MIDI exists

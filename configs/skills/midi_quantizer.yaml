@@ -1,0 +1,12 @@
+name: midi_quantizer
+responsibility: Quantize transcribed MIDI to a 1/16 grid and convert it to MIDI Type 0 on channel 10.
+inputs:
+  - midi/drums_raw.mid
+outputs:
+  - midi/drums_type0_q.mid
+  - artifacts/quantization_stats.json
+recoverable_errors:
+  - malformed MIDI
+success_criteria:
+  - quantized MIDI exists
+  - quantization report exists

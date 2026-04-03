@@ -1,0 +1,10 @@
+name: structure_segmenter
+responsibility: Split the groove into BeatBuddy-friendly intro, main beats, fills and outro.
+inputs:
+  - midi/drums_gm.mid
+outputs:
+  - artifacts/sections_plan.json
+recoverable_errors:
+  - low structural confidence
+success_criteria:
+  - exactly six section definitions are produced

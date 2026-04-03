@@ -1,0 +1,11 @@
+name: source_separation
+responsibility: Extract a drum stem from the canonical WAV.
+inputs:
+  - input.wav
+outputs:
+  - stems/drums.wav
+recoverable_errors:
+  - demucs missing
+  - spleeter missing
+success_criteria:
+  - drums.wav exists

@@ -1,0 +1,12 @@
+name: audio_ingest
+responsibility: Convert source audio into canonical mono WAV for downstream stages.
+inputs:
+  - user-provided MP3 or WAV
+outputs:
+  - input.wav
+recoverable_errors:
+  - ffmpeg not installed
+  - unsupported input codec
+success_criteria:
+  - output WAV exists
+  - sample rate is 44100 Hz

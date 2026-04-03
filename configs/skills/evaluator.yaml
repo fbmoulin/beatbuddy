@@ -1,0 +1,11 @@
+name: evaluator
+responsibility: Consolidate readiness metrics for the generated BeatBuddy assets.
+inputs:
+  - artifacts/*.json
+outputs:
+  - evaluation_report.json
+  - evaluation_report.md
+recoverable_errors:
+  - missing upstream metrics
+success_criteria:
+  - evaluation artifacts exist

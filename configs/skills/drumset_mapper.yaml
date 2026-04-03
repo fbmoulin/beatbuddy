@@ -1,0 +1,10 @@
+name: drumset_mapper
+responsibility: Map quantized percussion notes to the minimal General MIDI BeatBuddy set.
+inputs:
+  - midi/drums_type0_q.mid
+outputs:
+  - midi/drums_gm.mid
+recoverable_errors:
+  - unsupported percussion notes
+success_criteria:
+  - mapped MIDI exists
