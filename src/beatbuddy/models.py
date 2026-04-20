@@ -6,6 +6,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 StageStatus = Literal["pending", "running", "success", "failed", "skipped"]
+JobRunStatus = Literal["running", "completed", "failed"]
+ExportMode = Literal["multi-part", "opb"]
 
 
 def utc_now_iso() -> str:
@@ -23,7 +25,7 @@ class SongJob(BaseModel):
     drumset_locked: bool = False
     preferred_song_category: str | None = None
     song_category_locked: bool = False
-    export_mode: Literal["multi-part", "opb"] = "multi-part"
+    export_mode: ExportMode = "multi-part"
     humanize: bool = False
     humanize_strength: float = 0.5
     openai_enabled: bool = True
@@ -109,3 +111,26 @@ class CommandResult(BaseModel):
     returncode: int
     stdout: str = ""
     stderr: str = ""
+
+
+class HealthResponse(BaseModel):
+    status: str
+    version: str
+
+
+class CreateJobResponse(BaseModel):
+    job_id: str
+
+
+class JobSummary(BaseModel):
+    id: str
+    created_at: str
+    input: str
+
+
+class JobStatusResponse(BaseModel):
+    job_id: str
+    status: JobRunStatus
+    progress_pct: float
+    current_stage: str | None = None
+    stages: dict[str, StageStatus]

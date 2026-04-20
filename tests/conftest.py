@@ -1,9 +1,11 @@
 from __future__ import annotations
-import sys
 
+import sys
 import wave
 from pathlib import Path
+from unittest.mock import MagicMock
 
+import pytest
 from mido import Message, MidiFile, MidiTrack
 
 from beatbuddy.models import CommandResult
@@ -55,24 +57,21 @@ class FakeRunner:
             write_midi(output_dir / "result.mid")
         return CommandResult(command=command, returncode=0, stdout="", stderr="")
 
-import pytest
-from unittest.mock import MagicMock
-
 
 @pytest.fixture(autouse=True)
-def mock_mt3_infer(monkeypatch):
+def mock_mt3_infer(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     mock_mt3 = MagicMock()
-    
-    def fake_transcribe(audio_path, model=None):
-        # Determine where to save based on context or common naming
-        # But here the agent calls transcribe and then midi.save(output_midi)
+
+    def fake_transcribe(audio_path: str, model=None):  # noqa: ANN001
+        del audio_path, model
         mock_midi = MagicMock()
-        def save_midi(path):
+
+        def save_midi(path: str) -> None:
             write_midi(Path(path))
+
         mock_midi.save.side_effect = save_midi
         return mock_midi
 
     mock_mt3.transcribe.side_effect = fake_transcribe
     monkeypatch.setitem(sys.modules, "mt3_infer", mock_mt3)
     return mock_mt3
-

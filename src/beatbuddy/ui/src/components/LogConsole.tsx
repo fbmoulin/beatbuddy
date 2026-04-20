@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { buildLogsWebSocketUrl } from "@/services/api";
 import { useJobStore } from "@/store/useJobStore";
 import { Terminal } from "lucide-react";
 
@@ -11,8 +12,7 @@ const LogConsole = () => {
   useEffect(() => {
     if (!currentJobId) return;
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${protocol}//${window.location.hostname}:8000/jobs/${currentJobId}/logs`);
+    const ws = new WebSocket(buildLogsWebSocketUrl(currentJobId));
 
     ws.onmessage = (event) => {
       addLog(event.data);

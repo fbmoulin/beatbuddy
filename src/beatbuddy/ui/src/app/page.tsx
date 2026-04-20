@@ -3,20 +3,20 @@
 import { useEffect, useState } from "react";
 import PipelineMap from "@/components/PipelineMap";
 import LogConsole from "@/components/LogConsole";
+import { api, JobSummary } from "@/services/api";
 import { useJobStore } from "@/store/useJobStore";
-import { api } from "@/services/api";
 import { Upload, Plus, History, Settings, Loader2, Wifi, WifiOff } from "lucide-react";
 
 export default function Dashboard() {
   const { currentJobId, status, progress, isApiOnline, setJob, updateStatus, updateStages, setApiStatus } = useJobStore();
-  const [recentJobs, setRecentJobs] = useState<any[]>([]);
+  const [recentJobs, setRecentJobs] = useState<JobSummary[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
   const checkHealth = async () => {
     try {
-      const res = await fetch("http://localhost:8000/health");
-      setApiStatus(res.ok);
-    } catch (e) {
+      await api.health();
+      setApiStatus(true);
+    } catch {
       setApiStatus(false);
     }
   };
@@ -25,7 +25,9 @@ export default function Dashboard() {
     try {
       const jobs = await api.listJobs();
       setRecentJobs(jobs);
-    } catch (e) {}
+    } catch {
+      setRecentJobs([]);
+    }
   };
 
   useEffect(() => {
@@ -64,9 +66,12 @@ export default function Dashboard() {
 
     setIsUploading(true);
     try {
-      const res = await api.createJob(file, { humanize: true, opb: true });
+      const res = await api.createJob(file, {
+        humanize: true,
+        exportMode: "opb",
+      });
       setJob(res.job_id);
-    } catch (err) {
+    } catch {
       alert("Upload failed");
     } finally {
       setIsUploading(false);

@@ -9,7 +9,7 @@ from beatbuddy.analysis import detect_bpm
 from beatbuddy.exceptions import StageExecutionError
 from beatbuddy.models import ArtifactRecord, SongJob, utc_now_iso
 from beatbuddy.openai_integration import OpenAIAdvisor
-from beatbuddy.reference import recommend_drumsets_for_label, canonicalize_drumset_name
+from beatbuddy.reference import canonicalize_drumset_name, recommend_drumsets_for_label
 from beatbuddy.store import write_json
 
 
@@ -57,7 +57,7 @@ class AudioIngestAgent:
             )
 
         bpm, warnings = await detect_bpm(output_wav)
-        
+
         # Heuristic recommendations
         detected_drumset, candidate_drumsets, detected_style = await asyncio.to_thread(
             recommend_drumsets_for_label,
@@ -75,9 +75,9 @@ class AudioIngestAgent:
                 detected_style = ai_meta["style"]
             if ai_meta.get("recommended_drumset"):
                 detected_drumset = canonicalize_drumset_name(
-                    context.project_root, 
+                    context.project_root,
                     ai_meta["recommended_drumset"],
-                    fallback=detected_drumset
+                    fallback=detected_drumset,
                 )
 
         analysis = {

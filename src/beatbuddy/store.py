@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from beatbuddy.exceptions import JobNotFoundError
 from beatbuddy.models import ArtifactRecord, SongJob
+
+WORK_DIR_ENV = "BEATBUDDY_WORK_DIR"
 
 
 def ensure_dir(path: Path) -> Path:
@@ -52,11 +54,15 @@ async def read_json_async(path: Path) -> dict[str, Any]:
     return await asyncio.to_thread(read_json, path)
 
 
-def job_root(project_root: Path, job_id: str) -> Path:
-    custom = os.environ.get("BEATBUDDY_WORK_DIR")
+def resolve_work_dir(project_root: Path) -> Path:
+    custom = os.environ.get(WORK_DIR_ENV)
     if custom:
-        return Path(custom) / job_id
-    return project_root / "work" / "jobs" / job_id
+        return Path(custom)
+    return project_root / "work" / "jobs"
+
+
+def job_root(project_root: Path, job_id: str) -> Path:
+    return resolve_work_dir(project_root) / job_id
 
 
 def job_file(project_root: Path, job_id: str) -> Path:
@@ -96,8 +102,8 @@ def calculate_file_hash(path: Path) -> str:
     if not path.exists() or not path.is_file():
         return ""
     sha256 = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(8192):
+    with path.open("rb") as handle:
+        while chunk := handle.read(8192):
             sha256.update(chunk)
     return sha256.hexdigest()
 

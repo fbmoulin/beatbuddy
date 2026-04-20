@@ -36,7 +36,15 @@ async def extract_onsets(audio_path: Path) -> tuple[list[float], list[str]]:
     def _extract() -> list[float]:
         y, sr = librosa.load(str(audio_path), mono=True)
         # Use onset_detect to find peaks in the drum track
-        onset_frames = librosa.onset.onset_detect(y=y, sr=sr, wait=1, pre_avg=1, post_avg=1, pre_max=1, post_max=1)
+        onset_frames = librosa.onset.onset_detect(
+            y=y,
+            sr=sr,
+            wait=1,
+            pre_avg=1,
+            post_avg=1,
+            pre_max=1,
+            post_max=1,
+        )
         onset_times = librosa.frames_to_time(onset_frames, sr=sr)
         return [float(t) for t in onset_times]
 

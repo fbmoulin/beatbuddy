@@ -1,8 +1,12 @@
 from __future__ import annotations
+
 import json
 from pathlib import Path
+
 from mido import MidiFile
+
 from beatbuddy.exceptions import StageExecutionError
+
 
 def validate_midi_file(path: Path) -> None:
     """Check if MIDI file is valid and contains at least one note."""
@@ -16,11 +20,13 @@ def validate_midi_file(path: Path) -> None:
                 if msg.type == "note_on":
                     has_notes = True
                     break
-            if has_notes: break
+            if has_notes:
+                break
         if not has_notes:
             raise StageExecutionError(f"MIDI file contains no notes: {path}")
-    except Exception as e:
-        raise StageExecutionError(f"Invalid MIDI file: {e}")
+    except Exception as err:
+        raise StageExecutionError(f"Invalid MIDI file: {err}") from err
+
 
 def validate_json_file(path: Path) -> None:
     """Check if JSON file is valid and non-empty."""
@@ -31,5 +37,5 @@ def validate_json_file(path: Path) -> None:
         if not content.strip():
             raise StageExecutionError(f"JSON file is empty: {path}")
         json.loads(content)
-    except Exception as e:
-        raise StageExecutionError(f"Invalid JSON file: {e}")
+    except Exception as err:
+        raise StageExecutionError(f"Invalid JSON file: {err}") from err

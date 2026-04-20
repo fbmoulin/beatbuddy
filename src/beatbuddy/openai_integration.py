@@ -19,7 +19,7 @@ class OpenAIAdvisor:
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=10),
-        reraise=True
+        reraise=True,
     )
     async def analyze(
         self,
@@ -113,24 +113,35 @@ class OpenAIAdvisor:
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=6),
-        reraise=False
+        reraise=False,
     )
     async def predict_ingest_metadata(self, filename: str, project_root: Path) -> dict[str, Any]:
         """Infer style and drumset from filename before audio processing."""
         api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key: return {}
+        if not api_key:
+            return {}
         try:
             from openai import OpenAI
+
             client = OpenAI(api_key=api_key)
             allowed = available_drumsets(project_root)
             response = await asyncio.to_thread(
                 client.chat.completions.create,
                 model="gpt-4o-mini",
                 messages=[
-                    {"role": "system", "content": "You are a music metadata expert. Return JSON with keys: style, recommended_drumset (must be from the list)."},
-                    {"role": "user", "content": f"Filename: {filename}\nAllowed kits: {allowed}"}
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a music metadata expert. Return JSON with keys: "
+                            "style, recommended_drumset (must be from the list)."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Filename: {filename}\nAllowed kits: {allowed}",
+                    },
                 ],
-                response_format={"type": "json_object"}
+                response_format={"type": "json_object"},
             )
             return json.loads(response.choices[0].message.content)
         except Exception:
@@ -139,23 +150,42 @@ class OpenAIAdvisor:
     @retry(
         stop=stop_after_attempt(2),
         wait=wait_exponential(multiplier=1, min=2, max=4),
-        reraise=False
+        reraise=False,
     )
-    async def suggest_smart_mapping(self, note_distribution: dict[int, int], style: str) -> dict[int, int]:
+    async def suggest_smart_mapping(
+        self,
+        note_distribution: dict[int, int],
+        style: str,
+    ) -> dict[int, int]:
         """Suggest MIDI remapping based on note frequency and style."""
         api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key: return {}
+        if not api_key:
+            return {}
         try:
             from openai import OpenAI
+
             client = OpenAI(api_key=api_key)
             response = await asyncio.to_thread(
                 client.chat.completions.create,
                 model="gpt-4o-mini",
                 messages=[
-                    {"role": "system", "content": "You are a MIDI engineer. Return a JSON map of {source_note: target_note} to fix common drum transcription misplacements for the given style."},
-                    {"role": "user", "content": f"Style: {style}\nNote Distribution (note:count): {note_distribution}"}
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a MIDI engineer. Return a JSON map of "
+                            "{source_note: target_note} to fix common drum transcription "
+                            "misplacements for the given style."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Style: {style}\n"
+                            f"Note Distribution (note:count): {note_distribution}"
+                        ),
+                    },
                 ],
-                response_format={"type": "json_object"}
+                response_format={"type": "json_object"},
             )
             mapping = json.loads(response.choices[0].message.content)
             return {int(k): int(v) for k, v in mapping.items() if str(k).isdigit()}
@@ -165,7 +195,7 @@ class OpenAIAdvisor:
     @retry(
         stop=stop_after_attempt(2),
         wait=wait_exponential(multiplier=1, min=2, max=4),
-        reraise=False
+        reraise=False,
     )
     async def critique_result(
         self,
@@ -192,7 +222,7 @@ class OpenAIAdvisor:
             "humanization_params": {
                 "enabled": job.humanize,
                 "strength": job.humanize_strength,
-            }
+            },
         }
 
         try:
@@ -202,15 +232,19 @@ class OpenAIAdvisor:
                 model=job.openai_model,
                 messages=[
                     {
-                        "role": "system", 
-                        "content": "You are a professional music producer reviewing a drum MIDI transcription for the BeatBuddy pedal. Provide a 2-3 sentence qualitative critique focusing on rhythmic integrity and musicality."
+                        "role": "system",
+                        "content": (
+                            "You are a professional music producer reviewing a drum MIDI "
+                            "transcription for the BeatBuddy pedal. Provide a 2-3 sentence "
+                            "qualitative critique focusing on rhythmic integrity and musicality."
+                        ),
                     },
                     {
                         "role": "user",
-                        "content": f"Review this output data: {json.dumps(payload)}"
-                    }
+                        "content": f"Review this output data: {json.dumps(payload)}",
+                    },
                 ],
-                max_tokens=150
+                max_tokens=150,
             )
             return response.choices[0].message.content.strip()
         except Exception:
@@ -231,10 +265,12 @@ class OpenAIAdvisor:
                     "role": "system",
                     "content": (
                         "You are a BeatBuddy drum arrangement advisor. "
-                        "Return only valid JSON with keys: genre, recommended_drumset_preset, "
-                        "confidence, arrangement_summary, operator_notes, section_notes, semantic_map. "
-                        "The semantic_map should map bar ranges (e.g., \"1-8\") to musical labels "
-                        "(e.g., \"Verse\", \"Chorus\", \"Bridge\") based on the provided density counts. "
+                        "Return only valid JSON with keys: genre, "
+                        "recommended_drumset_preset, confidence, arrangement_summary, "
+                        "operator_notes, section_notes, semantic_map. "
+                        "The semantic_map should map bar ranges (e.g., \"1-8\") "
+                        "to musical labels (e.g., \"Verse\", \"Chorus\", \"Bridge\") "
+                        "based on the provided density counts. "
                         "Use only the BeatBuddy drumsets listed in "
                         "beatbuddy_reference.allowed_drumsets. "
                         "Prefer beatbuddy_reference.candidate_drumsets when they fit "

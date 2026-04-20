@@ -31,6 +31,56 @@ npm install
 npm run dev
 ```
 
+Set `NEXT_PUBLIC_BEATBUDDY_API_BASE` if the backend is not on `http://127.0.0.1:8000`.
+
+## Backend Contract
+
+The current frontend depends on a small stable backend surface:
+
+- `GET /health`
+- `POST /jobs`
+- `GET /jobs`
+- `GET /jobs/{job_id}`
+- `WS /jobs/{job_id}/logs`
+
+`POST /jobs` accepts multipart upload plus query params like `export_mode=opb` and `humanize=true`.
+
+Example payloads used by the UI:
+
+```json
+GET /health
+{"status":"online","version":"3.0.0"}
+```
+
+```json
+POST /jobs
+{"job_id":"demo-a1b2"}
+```
+
+```json
+GET /jobs
+[{"id":"demo-a1b2","created_at":"2026-04-20T12:00:00+00:00","input":"demo.wav"}]
+```
+
+```json
+GET /jobs/{job_id}
+{
+  "job_id":"demo-a1b2",
+  "status":"running",
+  "progress_pct":33.3,
+  "current_stage":"midi_quantizer",
+  "stages":{
+    "audio_ingest":"success",
+    "source_separation":"success",
+    "drum_transcription":"success",
+    "midi_quantizer":"running"
+  }
+}
+```
+
+The backend treats these fields as stable for the frontend handoff: `job_id`, `status`,
+`progress_pct`, `current_stage`, `stages`, `created_at`, and `input`.
+
 ## Qualidade
 
 - **Linting:** 100% aprovado pelo `ruff`.

@@ -19,11 +19,12 @@ class MT3ModelManager:
         async with cls._lock:
             if cls._model is None:
                 try:
-                    from mt3_infer import MT3Model
+                    import mt3_infer  # noqa: F401
+
                     # Assuming MT3Model is the class that holds weights
                     # and transcribe is a method or utility that can use it.
                     # Note: We keep it generic to support various mt3-infer versions.
-                    cls._model = "loaded" # Mark as initialized
+                    cls._model = "loaded"
                 except ImportError:
                     pass
             return cls._model
@@ -61,15 +62,14 @@ class DrumTranscriptionAgent:
         try:
             # Lazy load check (just to ensure it is in memory)
             await MT3ModelManager.get_model()
-            
+
             from mt3_infer import transcribe
             context.logger.info("Executing MT3-Infer (PyTorch)", extra={"stage": self.name})
-            
-            # Use the transcribe utility which typically handles internal caching 
+
+            # Use the transcribe utility which typically handles internal caching
             # or we pass our managed model if the library supports it.
             midi = await asyncio.to_thread(transcribe, str(drums_wav), model="mt3_pytorch")
             await asyncio.to_thread(midi.save, str(output_midi))
-            
         except ImportError as err:
             raise StageExecutionError(
                 "MT3-Infer backend is missing. Please install it with: pip install mt3-infer"

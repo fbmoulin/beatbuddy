@@ -20,7 +20,7 @@ class DrumsetMapperAgent:
         input_midi = context.midi_dir / "drums_type0_q.mid"
         output_midi = context.midi_dir / "drums_gm.mid"
         source_analysis_path = context.artifacts_dir / "source_analysis.json"
-        
+
         target_drumset = canonicalize_drumset_name(
             context.project_root,
             job.drumset_preset,
@@ -38,21 +38,29 @@ class DrumsetMapperAgent:
                 )
 
         context.logger.info("Starting intelligent drumset remap", extra={"stage": self.name})
-        
+
         # Smart Remapping logic
-        smart_map = {}
+        smart_map: dict[int, int] = {}
         if job.openai_enabled:
             dist = await asyncio.to_thread(self._analyze_distribution, input_midi)
-            context.logger.info("Requesting AI smart mapping suggestion", extra={"stage": self.name})
+            context.logger.info(
+                "Requesting AI smart mapping suggestion",
+                extra={"stage": self.name},
+            )
             advisor = OpenAIAdvisor()
             smart_map = await advisor.suggest_smart_mapping(dist, detected_style)
 
         # Apply remapping (using the smart map if available)
-        metrics = await asyncio.to_thread(remap_to_minimal_gm, input_midi, output_midi, custom_map=smart_map)
-        
+        metrics = await asyncio.to_thread(
+            remap_to_minimal_gm,
+            input_midi,
+            output_midi,
+            custom_map=smart_map,
+        )
+
         metrics["target_drumset_preset"] = target_drumset
         metrics["ai_smart_mapping_used"] = bool(smart_map)
-        
+
         warnings: list[str] = []
         total_events = metrics.get("remapped_events", 0) + metrics.get("dropped_events", 0)
         if total_events > 0:
